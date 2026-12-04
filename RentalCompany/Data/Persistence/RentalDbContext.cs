@@ -1,4 +1,5 @@
 using Data.Authentication;
+using Data.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +9,9 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
     : IdentityDbContext<ApplicationUser>(options)
 {
     public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
+    public DbSet<EquipmentModel> EquipmentModels => Set<EquipmentModel>();
+    public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -21,5 +25,7 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
             entity.HasIndex(session => session.ExpiresAt);
             entity.ToTable("UserSessions", table => table.HasCheckConstraint("CK_UserSessions_Period", "\"ExpiresAt\" > \"CreatedAt\""));
         });
+        builder.Entity<EquipmentModel>()
+            .ToTable("EquipmentModels", table => table.HasCheckConstraint("CK_EquipmentModels_DailyRate", "\"DailyRate\" > 0"));
     }
 }
