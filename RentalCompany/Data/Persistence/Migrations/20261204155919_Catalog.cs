@@ -56,7 +56,6 @@ namespace Data.Persistence.Migrations
                 {
                     Id = table.Column<int>(type: "integer", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
-                    InventoryNumber = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
                     PurchaseDate = table.Column<DateOnly>(type: "date", nullable: false),
                     IsArchived = table.Column<bool>(type: "boolean", nullable: false),
                     ModelId = table.Column<int>(type: "integer", nullable: false)
@@ -82,12 +81,6 @@ namespace Data.Persistence.Migrations
                 name: "IX_EquipmentModels_CategoryId",
                 table: "EquipmentModels",
                 column: "CategoryId");
-
-            migrationBuilder.CreateIndex(
-                name: "IX_EquipmentUnits_InventoryNumber",
-                table: "EquipmentUnits",
-                column: "InventoryNumber",
-                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_EquipmentUnits_ModelId",
