@@ -1,15 +1,10 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-[Index(nameof(InventoryNumber), IsUnique = true)]
 internal sealed class EquipmentUnit
 {
     public int Id { get; set; }
-
-    [MaxLength(20)]
-    public string InventoryNumber { get; set; } = string.Empty;
 
     public DateOnly PurchaseDate { get; set; }
 

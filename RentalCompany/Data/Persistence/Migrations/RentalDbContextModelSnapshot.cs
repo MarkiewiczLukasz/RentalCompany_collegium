@@ -184,11 +184,6 @@ namespace Data.Persistence.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("InventoryNumber")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)");
-
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
@@ -199,9 +194,6 @@ namespace Data.Persistence.Migrations
                         .HasColumnType("date");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("InventoryNumber")
-                        .IsUnique();
 
                     b.HasIndex("ModelId");
 
