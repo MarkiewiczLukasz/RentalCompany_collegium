@@ -12,6 +12,9 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
     public DbSet<EquipmentCategory> EquipmentCategories => Set<EquipmentCategory>();
     public DbSet<EquipmentModel> EquipmentModels => Set<EquipmentModel>();
     public DbSet<EquipmentUnit> EquipmentUnits => Set<EquipmentUnit>();
+    public DbSet<CustomerProfile> CustomerProfiles => Set<CustomerProfile>();
+    public DbSet<RentalOrder> RentalOrders => Set<RentalOrder>();
+    public DbSet<RentalOrderItem> RentalOrderItems => Set<RentalOrderItem>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -27,5 +30,9 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
         });
         builder.Entity<EquipmentModel>()
             .ToTable("EquipmentModels", table => table.HasCheckConstraint("CK_EquipmentModels_DailyRate", "\"DailyRate\" > 0"));
+        builder.Entity<RentalOrder>()
+            .ToTable("RentalOrders", table => table.HasCheckConstraint("CK_RentalOrders_Period", "\"EndDate\" >= \"StartDate\""));
+        builder.Entity<RentalOrderItem>()
+            .ToTable("RentalOrderItems", table => table.HasCheckConstraint("CK_RentalOrderItems_DailyRate", "\"DailyRate\" > 0"));
     }
 }
