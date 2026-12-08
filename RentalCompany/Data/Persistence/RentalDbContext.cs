@@ -17,6 +17,7 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
     public DbSet<RentalOrderItem> RentalOrderItems => Set<RentalOrderItem>();
     public DbSet<ReturnInspection> ReturnInspections => Set<ReturnInspection>();
     public DbSet<MaintenanceRecord> MaintenanceRecords => Set<MaintenanceRecord>();
+    public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -40,5 +41,7 @@ internal sealed class RentalDbContext(DbContextOptions<RentalDbContext> options)
             .ToTable("ReturnInspections", table => table.HasCheckConstraint("CK_ReturnInspections_DamageCharge", "\"DamageCharge\" >= 0"));
         builder.Entity<MaintenanceRecord>()
             .ToTable("MaintenanceRecords", table => table.HasCheckConstraint("CK_MaintenanceRecords_Period", "\"EndDate\" IS NULL OR \"EndDate\" >= \"StartDate\""));
+        builder.Entity<Payment>()
+            .ToTable("Payments", table => table.HasCheckConstraint("CK_Payments_Amount", "\"Amount\" > 0"));
     }
 }
