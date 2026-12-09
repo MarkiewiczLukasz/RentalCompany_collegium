@@ -1,4 +1,5 @@
 using Data.Authentication;
+using Data.Catalog;
 using Data.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,7 @@ public static class DependencyInjection
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddSingleton<IIdentityGateway, IdentityGateway>();
+        services.AddSingleton<ICatalogRepository, CatalogRepository>();
         services.AddHostedService<DatabaseInitializer>();
         return services;
     }
