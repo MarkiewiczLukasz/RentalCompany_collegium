@@ -1,4 +1,5 @@
 using Core.Authentication;
+using Core.Catalog;
 using Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IUserAccess, UserAccess>();
+        services.AddScoped<ICatalogService, CatalogService>();
         return services;
     }
 }
