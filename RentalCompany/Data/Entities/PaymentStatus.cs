@@ -1,6 +1,6 @@
 namespace Data.Entities;
 
-internal enum PaymentStatus
+public enum PaymentStatus
 {
     Succeeded,
     Declined

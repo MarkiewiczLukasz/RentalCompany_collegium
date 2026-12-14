@@ -1,3 +1,4 @@
+using Data.Entities;
 using Data.Orders;
 
 namespace Tests.Orders;
@@ -8,7 +9,7 @@ internal sealed class FakeOrderRepository : IOrderRepository
 
     public bool Result { get; set; } = true;
 
-    public List<OrderDto> Orders { get; } = [];
+    public List<RentalOrder> Orders { get; } = [];
 
     public bool OrderCreated { get; private set; }
 
@@ -16,7 +17,7 @@ internal sealed class FakeOrderRepository : IOrderRepository
 
     public DateOnly CreatedStartDate { get; private set; }
 
-    public IReadOnlyList<NewOrderLine> CreatedLines { get; private set; } = [];
+    public IReadOnlyList<(int ModelId, int Quantity)> CreatedLines { get; private set; } = [];
 
     public int? CancelledForCustomerId { get; private set; }
 
@@ -28,7 +29,7 @@ internal sealed class FakeOrderRepository : IOrderRepository
     public Task<int> CountAvailableUnitsAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
         => Task.FromResult(3);
 
-    public Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<NewOrderLine> lines,
+    public Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<(int ModelId, int Quantity)> lines,
         CancellationToken cancellationToken = default)
     {
         OrderCreated = true;
@@ -38,8 +39,8 @@ internal sealed class FakeOrderRepository : IOrderRepository
         return Task.FromResult(Result);
     }
 
-    public Task<IReadOnlyList<OrderDto>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<OrderDto>>(Orders);
+    public Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<RentalOrder>>(Orders);
 
     public Task<bool> CancelOrderAsync(int orderId, int? customerId, CancellationToken cancellationToken = default)
     {

@@ -24,7 +24,7 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrde
         return await AvailableUnits(db, modelId, startDate, endDate).CountAsync(cancellationToken);
     }
 
-    public async Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<NewOrderLine> lines,
+    public async Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<(int ModelId, int Quantity)> lines,
         CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -74,16 +74,16 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrde
         return true;
     }
 
-    public async Task<IReadOnlyList<OrderDto>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         return await db.RentalOrders
+            .AsNoTracking()
+            .Include(order => order.Customer)
+            .Include(order => order.Items).ThenInclude(item => item.Unit).ThenInclude(unit => unit.Model)
             .Where(order => customerId == null || order.CustomerId == customerId)
             .OrderByDescending(order => order.CreatedAt)
-            .Select(order => new OrderDto(order.Id, order.StartDate, order.EndDate, order.Status, order.CreatedAt,
-                order.Customer.FirstName + " " + order.Customer.LastName,
-                order.Items.Select(item => new OrderItemDto(item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList()))
             .ToListAsync(cancellationToken);
     }
 

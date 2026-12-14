@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Data.Entities;
 
 [Index(nameof(OrderId), nameof(UnitId), IsUnique = true)]
-internal sealed class RentalOrderItem
+public sealed class RentalOrderItem
 {
     public int Id { get; set; }
 
