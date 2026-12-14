@@ -1,4 +1,5 @@
 using Data.Catalog;
+using Data.Entities;
 
 namespace Tests.Catalog;
 
@@ -16,8 +17,8 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
 
     public bool IncludeArchivedRequested { get; private set; }
 
-    public Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<CategoryDto>>([new CategoryDto(1, "Kosiarki")]);
+    public Task<IReadOnlyList<EquipmentCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<EquipmentCategory>>([new EquipmentCategory { Id = 1, Name = "Kosiarki" }]);
 
     public Task<bool> AddCategoryAsync(string name, CancellationToken cancellationToken = default)
     {
@@ -25,10 +26,10 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
         return Task.FromResult(Result);
     }
 
-    public Task<IReadOnlyList<EquipmentModelDto>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
     {
         IncludeArchivedRequested = includeArchived;
-        return Task.FromResult<IReadOnlyList<EquipmentModelDto>>([]);
+        return Task.FromResult<IReadOnlyList<EquipmentModel>>([]);
     }
 
     public Task<bool> AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
@@ -43,8 +44,8 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
     public Task<bool> ArchiveModelAsync(int modelId, CancellationToken cancellationToken = default)
         => Task.FromResult(Result);
 
-    public Task<IReadOnlyList<EquipmentUnitDto>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<EquipmentUnitDto>>([]);
+    public Task<IReadOnlyList<EquipmentUnit>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<EquipmentUnit>>([]);
 
     public Task<bool> AddUnitAsync(int modelId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
         => Task.FromResult(Result);
