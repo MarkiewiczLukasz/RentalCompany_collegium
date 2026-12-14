@@ -17,7 +17,7 @@ public sealed class OrderServiceTests
     [Fact]
     public async Task PlaceOrder_PassesCustomerPeriodAndLinesToRepository()
     {
-        await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(2), [new OrderLine(1, 2), new OrderLine(2, 1)]);
+        await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(2), [new OrderLineDto(1, 2), new OrderLineDto(2, 1)]);
 
         Assert.True(repository.OrderCreated);
         Assert.Equal(1, repository.CreatedForCustomerId);
@@ -30,20 +30,20 @@ public sealed class OrderServiceTests
     {
         var yesterday = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(yesterday, Tomorrow, [new OrderLine(1, 1)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(yesterday, Tomorrow, [new OrderLineDto(1, 1)]));
         Assert.False(repository.OrderCreated);
     }
 
     [Fact]
     public async Task PlaceOrder_EndBeforeStart_Throws()
     {
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow.AddDays(3), Tomorrow, [new OrderLine(1, 1)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow.AddDays(3), Tomorrow, [new OrderLineDto(1, 1)]));
     }
 
     [Fact]
     public async Task PlaceOrder_ForExactly30Days_Works()
     {
-        await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(29), [new OrderLine(1, 1)]);
+        await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(29), [new OrderLineDto(1, 1)]);
 
         Assert.True(repository.OrderCreated);
     }
@@ -51,7 +51,7 @@ public sealed class OrderServiceTests
     [Fact]
     public async Task PlaceOrder_For31Days_Throws()
     {
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(30), [new OrderLine(1, 1)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(30), [new OrderLineDto(1, 1)]));
     }
 
     [Fact]
@@ -63,13 +63,13 @@ public sealed class OrderServiceTests
     [Fact]
     public async Task PlaceOrder_WithMoreThan10Units_Throws()
     {
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLine(1, 6), new OrderLine(2, 5)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLineDto(1, 6), new OrderLineDto(2, 5)]));
     }
 
     [Fact]
     public async Task PlaceOrder_WithSameModelTwice_Throws()
     {
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLine(1, 1), new OrderLine(1, 2)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLineDto(1, 1), new OrderLineDto(1, 2)]));
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class OrderServiceTests
     {
         repository.CustomerId = null;
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLine(1, 1)]));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLineDto(1, 1)]));
         Assert.False(repository.OrderCreated);
     }
 
@@ -86,7 +86,7 @@ public sealed class OrderServiceTests
     {
         repository.Result = false;
 
-        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLine(1, 1)]));
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLineDto(1, 1)]));
 
         Assert.Equal("Brak wystarczającej liczby wolnych egzemplarzy w wybranym terminie.", error.Message);
     }
