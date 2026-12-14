@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-internal sealed class EquipmentModel
+public sealed class EquipmentModel
 {
     public int Id { get; set; }
 

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-internal sealed class EquipmentUnit
+public sealed class EquipmentUnit
 {
     public int Id { get; set; }
 

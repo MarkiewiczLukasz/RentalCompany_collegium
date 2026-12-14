@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-internal sealed class MaintenanceRecord
+public sealed class MaintenanceRecord
 {
     public int Id { get; set; }
 

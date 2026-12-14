@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Data.Entities;
 using Data.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -83,5 +84,36 @@ internal sealed class IdentityGateway(IServiceScopeFactory scopeFactory) : IIden
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         await db.UserSessions.Where(session => session.Id == sessionId && session.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    public async Task<RegistrationStatus> RegisterAsync(string email, string password, string firstName, string lastName,
+        CancellationToken cancellationToken = default)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        var user = new ApplicationUser { UserName = email, Email = email };
+        var created = await users.CreateAsync(user, password);
+        if (created.Errors.Any(error => error.Code.StartsWith("Duplicate")))
+        {
+            return RegistrationStatus.EmailTaken;
+        }
+
+        if (created.Errors.Any(error => error.Code.StartsWith("Password")))
+        {
+            return RegistrationStatus.WeakPassword;
+        }
+
+        if (!created.Succeeded || !(await users.AddToRoleAsync(user, IdentityRoles.User)).Succeeded)
+        {
+            throw new InvalidOperationException("Nie udało się utworzyć konta.");
+        }
+
+        db.CustomerProfiles.Add(new CustomerProfile { UserId = user.Id, FirstName = firstName, LastName = lastName });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return RegistrationStatus.Succeeded;
     }
 }

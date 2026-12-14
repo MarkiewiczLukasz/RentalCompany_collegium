@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Data.Entities;
 
 [Index(nameof(Name), IsUnique = true)]
-internal sealed class EquipmentCategory
+public sealed class EquipmentCategory
 {
     public int Id { get; set; }
 
