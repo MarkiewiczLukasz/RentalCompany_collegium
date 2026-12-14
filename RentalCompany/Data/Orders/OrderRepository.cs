@@ -24,13 +24,14 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrde
         return await AvailableUnits(db, modelId, startDate, endDate).CountAsync(cancellationToken);
     }
 
-    public async Task<bool> CreateOrderAsync(NewOrder order, CancellationToken cancellationToken = default)
+    public async Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<NewOrderLine> lines,
+        CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        var modelIds = order.Lines.Select(line => line.ModelId).ToArray();
+        var modelIds = lines.Select(line => line.ModelId).ToArray();
         await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"EquipmentUnits\" WHERE \"ModelId\" = ANY({modelIds}) FOR UPDATE", cancellationToken);
 
@@ -39,14 +40,14 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrde
             .ToDictionaryAsync(model => model.Id, model => model.DailyRate, cancellationToken);
 
         var items = new List<RentalOrderItem>();
-        foreach (var line in order.Lines)
+        foreach (var line in lines)
         {
             if (!prices.TryGetValue(line.ModelId, out var dailyRate))
             {
                 return false;
             }
 
-            var unitIds = await AvailableUnits(db, line.ModelId, order.StartDate, order.EndDate)
+            var unitIds = await AvailableUnits(db, line.ModelId, startDate, endDate)
                 .OrderBy(unit => unit.Id)
                 .Select(unit => unit.Id)
                 .Take(line.Quantity)
@@ -61,9 +62,9 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrde
 
         db.RentalOrders.Add(new RentalOrder
         {
-            CustomerId = order.CustomerId,
-            StartDate = order.StartDate,
-            EndDate = order.EndDate,
+            CustomerId = customerId,
+            StartDate = startDate,
+            EndDate = endDate,
             Status = RentalOrderStatus.Pending,
             CreatedAt = DateTime.UtcNow,
             Items = items

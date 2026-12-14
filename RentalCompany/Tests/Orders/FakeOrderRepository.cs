@@ -10,7 +10,13 @@ internal sealed class FakeOrderRepository : IOrderRepository
 
     public List<OrderDto> Orders { get; } = [];
 
-    public NewOrder? CreatedOrder { get; private set; }
+    public bool OrderCreated { get; private set; }
+
+    public int CreatedForCustomerId { get; private set; }
+
+    public DateOnly CreatedStartDate { get; private set; }
+
+    public IReadOnlyList<NewOrderLine> CreatedLines { get; private set; } = [];
 
     public int? CancelledForCustomerId { get; private set; }
 
@@ -22,9 +28,13 @@ internal sealed class FakeOrderRepository : IOrderRepository
     public Task<int> CountAvailableUnitsAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
         => Task.FromResult(3);
 
-    public Task<bool> CreateOrderAsync(NewOrder order, CancellationToken cancellationToken = default)
+    public Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<NewOrderLine> lines,
+        CancellationToken cancellationToken = default)
     {
-        CreatedOrder = order;
+        OrderCreated = true;
+        CreatedForCustomerId = customerId;
+        CreatedStartDate = startDate;
+        CreatedLines = lines;
         return Task.FromResult(Result);
     }
 
