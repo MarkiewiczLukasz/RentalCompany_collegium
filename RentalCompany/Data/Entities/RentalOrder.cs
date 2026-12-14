@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-internal sealed class RentalOrder
+public sealed class RentalOrder
 {
     public int Id { get; set; }
 

@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Data.Entities;
 
 [Index(nameof(OrderItemId), IsUnique = true)]
-internal sealed class ReturnInspection
+public sealed class ReturnInspection
 {
     public int Id { get; set; }
 

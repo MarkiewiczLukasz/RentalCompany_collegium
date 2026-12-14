@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Data.Entities;
 
 [Index(nameof(UserId), IsUnique = true)]
-internal sealed class CustomerProfile
+public sealed class CustomerProfile
 {
     public int Id { get; set; }
 
