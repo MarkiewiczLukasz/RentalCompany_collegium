@@ -5,11 +5,11 @@ namespace Core.Catalog;
 
 internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess userAccess) : ICatalogService
 {
-    public async Task<IReadOnlyList<CategoryInfo>> GetCategoriesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
         await userAccess.RequireUserAsync(cancellationToken);
         var categories = await catalog.GetCategoriesAsync(cancellationToken);
-        return categories.Select(category => new CategoryInfo(category.Id, category.Name)).ToList();
+        return categories.Select(category => new CategoryDto(category.Id, category.Name)).ToList();
     }
 
     public async Task AddCategoryAsync(string name, CancellationToken cancellationToken = default)
@@ -26,7 +26,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         }
     }
 
-    public async Task<IReadOnlyList<EquipmentModelInfo>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EquipmentModelDto>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
     {
         if (includeArchived)
         {
@@ -38,7 +38,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         }
 
         var models = await catalog.GetModelsAsync(includeArchived, cancellationToken);
-        return models.Select(model => new EquipmentModelInfo(model.Id, model.Name, model.Manufacturer, model.DailyRate,
+        return models.Select(model => new EquipmentModelDto(model.Id, model.Name, model.Manufacturer, model.DailyRate,
             model.Description, model.IsArchived, model.CategoryId, model.Category.Name)).ToList();
     }
 
@@ -82,11 +82,11 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         }
     }
 
-    public async Task<IReadOnlyList<EquipmentUnitInfo>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EquipmentUnitDto>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
         var units = await catalog.GetUnitsAsync(modelId, cancellationToken);
-        return units.Select(unit => new EquipmentUnitInfo(unit.Id, unit.PurchaseDate, unit.IsArchived)).ToList();
+        return units.Select(unit => new EquipmentUnitDto(unit.Id, unit.PurchaseDate, unit.IsArchived)).ToList();
     }
 
     public async Task AddUnitAsync(int modelId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
