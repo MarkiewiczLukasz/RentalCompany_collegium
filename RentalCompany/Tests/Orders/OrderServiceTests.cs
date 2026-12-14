@@ -2,7 +2,7 @@ using Core;
 using Core.Orders;
 using Data.Entities;
 using Data.Orders;
-using Tests.Catalog;
+using Tests.Fakes;
 using Xunit;
 
 namespace Tests.Orders;
@@ -20,10 +20,10 @@ public sealed class OrderServiceTests
     {
         await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(2), [new OrderLine(1, 2), new OrderLine(2, 1)]);
 
-        Assert.NotNull(repository.CreatedOrder);
-        Assert.Equal(1, repository.CreatedOrder.CustomerId);
-        Assert.Equal(Tomorrow, repository.CreatedOrder.StartDate);
-        Assert.Equal([new NewOrderLine(1, 2), new NewOrderLine(2, 1)], repository.CreatedOrder.Lines);
+        Assert.True(repository.OrderCreated);
+        Assert.Equal(1, repository.CreatedForCustomerId);
+        Assert.Equal(Tomorrow, repository.CreatedStartDate);
+        Assert.Equal([new NewOrderLine(1, 2), new NewOrderLine(2, 1)], repository.CreatedLines);
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public sealed class OrderServiceTests
         var yesterday = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));
 
         await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(yesterday, Tomorrow, [new OrderLine(1, 1)]));
-        Assert.Null(repository.CreatedOrder);
+        Assert.False(repository.OrderCreated);
     }
 
     [Fact]
@@ -46,7 +46,7 @@ public sealed class OrderServiceTests
     {
         await CreateService().PlaceOrderAsync(Tomorrow, Tomorrow.AddDays(29), [new OrderLine(1, 1)]);
 
-        Assert.NotNull(repository.CreatedOrder);
+        Assert.True(repository.OrderCreated);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class OrderServiceTests
         repository.CustomerId = null;
 
         await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().PlaceOrderAsync(Tomorrow, Tomorrow, [new OrderLine(1, 1)]));
-        Assert.Null(repository.CreatedOrder);
+        Assert.False(repository.OrderCreated);
     }
 
     [Fact]

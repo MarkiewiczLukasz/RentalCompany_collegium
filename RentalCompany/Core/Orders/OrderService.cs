@@ -43,9 +43,8 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
 
         var customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken)
             ?? throw new BusinessRuleException("Twoje konto nie ma profilu klienta.");
-        var order = new NewOrder(customerId, startDate, endDate,
-            lines.Select(line => new NewOrderLine(line.ModelId, line.Quantity)).ToList());
-        if (!await orders.CreateOrderAsync(order, cancellationToken))
+        var orderLines = lines.Select(line => new NewOrderLine(line.ModelId, line.Quantity)).ToList();
+        if (!await orders.CreateOrderAsync(customerId, startDate, endDate, orderLines, cancellationToken))
         {
             throw new BusinessRuleException("Brak wystarczającej liczby wolnych egzemplarzy w wybranym terminie.");
         }
