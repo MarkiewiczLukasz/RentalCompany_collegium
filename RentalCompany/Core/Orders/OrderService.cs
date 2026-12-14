@@ -16,7 +16,7 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         return await orders.CountAvailableUnitsAsync(modelId, startDate, endDate, cancellationToken);
     }
 
-    public async Task PlaceOrderAsync(DateOnly startDate, DateOnly endDate, IReadOnlyList<OrderLine> lines,
+    public async Task PlaceOrderAsync(DateOnly startDate, DateOnly endDate, IReadOnlyList<OrderLineDto> lines,
         CancellationToken cancellationToken = default)
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
@@ -50,7 +50,7 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         }
     }
 
-    public async Task<IReadOnlyList<OrderInfo>> GetMyOrdersAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<OrderDto>> GetMyOrdersAsync(CancellationToken cancellationToken = default)
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
         var customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken);
@@ -60,14 +60,14 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         }
 
         var list = await orders.GetOrdersAsync(customerId, cancellationToken);
-        return list.Select(ToInfo).ToList();
+        return list.Select(ToDto).ToList();
     }
 
-    public async Task<IReadOnlyList<OrderInfo>> GetAllOrdersAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<OrderDto>> GetAllOrdersAsync(CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
         var list = await orders.GetOrdersAsync(null, cancellationToken);
-        return list.Select(ToInfo).ToList();
+        return list.Select(ToDto).ToList();
     }
 
     public async Task CancelOrderAsync(int orderId, CancellationToken cancellationToken = default)
@@ -106,12 +106,12 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
 
     private static int RentalDays(DateOnly startDate, DateOnly endDate) => endDate.DayNumber - startDate.DayNumber + 1;
 
-    private static OrderInfo ToInfo(RentalOrder order)
+    private static OrderDto ToDto(RentalOrder order)
     {
-        var items = order.Items.Select(item => new OrderItemInfo(item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
+        var items = order.Items.Select(item => new OrderItemDto(item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
         var total = items.Sum(item => item.DailyRate) * RentalDays(order.StartDate, order.EndDate);
         var customerName = order.Customer.FirstName + " " + order.Customer.LastName;
-        return new OrderInfo(order.Id, order.StartDate, order.EndDate, ToStatus(order.Status), order.CreatedAt,
+        return new OrderDto(order.Id, order.StartDate, order.EndDate, ToStatus(order.Status), order.CreatedAt,
             customerName, items, total);
     }
 
