@@ -7,13 +7,13 @@ namespace Data.Catalog;
 
 internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : ICatalogRepository
 {
-    public async Task<IReadOnlyList<CategoryDto>> GetCategoriesAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EquipmentCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         return await db.EquipmentCategories
+            .AsNoTracking()
             .OrderBy(category => category.Name)
-            .Select(category => new CategoryDto(category.Id, category.Name))
             .ToListAsync(cancellationToken);
     }
 
@@ -31,15 +31,15 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : ICa
         return true;
     }
 
-    public async Task<IReadOnlyList<EquipmentModelDto>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         return await db.EquipmentModels
+            .AsNoTracking()
+            .Include(model => model.Category)
             .Where(model => includeArchived || !model.IsArchived)
             .OrderBy(model => model.Name)
-            .Select(model => new EquipmentModelDto(model.Id, model.Name, model.Manufacturer, model.DailyRate, model.Description,
-                model.IsArchived, model.CategoryId, model.Category.Name))
             .ToListAsync(cancellationToken);
     }
 
@@ -75,14 +75,14 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : ICa
         return updated > 0;
     }
 
-    public async Task<IReadOnlyList<EquipmentUnitDto>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<EquipmentUnit>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
         return await db.EquipmentUnits
+            .AsNoTracking()
             .Where(unit => unit.ModelId == modelId)
             .OrderBy(unit => unit.Id)
-            .Select(unit => new EquipmentUnitDto(unit.Id, unit.PurchaseDate, unit.IsArchived))
             .ToListAsync(cancellationToken);
     }
 
