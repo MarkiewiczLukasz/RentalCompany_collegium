@@ -39,7 +39,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
 
         var models = await catalog.GetModelsAsync(includeArchived, cancellationToken);
         return models.Select(model => new EquipmentModelInfo(model.Id, model.Name, model.Manufacturer, model.DailyRate,
-            model.Description, model.IsArchived, model.CategoryId, model.CategoryName)).ToList();
+            model.Description, model.IsArchived, model.CategoryId, model.Category.Name)).ToList();
     }
 
     public async Task AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
