@@ -56,9 +56,9 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
             throw new BusinessRuleException("Nazwa producenta musi mieć od 1 do 100 znaków.");
         }
 
-        if (dailyRate <= 0 || dailyRate > 99_999_999.99m)
+        if (dailyRate <= 0 || dailyRate > 100_000m)
         {
-            throw new BusinessRuleException("Cena za dzień musi być większa od 0.");
+            throw new BusinessRuleException("Cena za dzień musi wynosić od 0,01 do 100 000 zł.");
         }
 
         if (decimal.Round(dailyRate, 2) != dailyRate)
@@ -67,8 +67,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         }
 
         var cleanDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
-        var model = new NewEquipmentModel(name.Trim(), manufacturer.Trim(), dailyRate, cleanDescription, categoryId);
-        if (!await catalog.AddModelAsync(model, cancellationToken))
+        if (!await catalog.AddModelAsync(name.Trim(), manufacturer.Trim(), dailyRate, cleanDescription, categoryId, cancellationToken))
         {
             throw new BusinessRuleException("Wybrana kategoria nie istnieje.");
         }
@@ -87,7 +86,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
     {
         await userAccess.RequireAdminAsync(cancellationToken);
         var units = await catalog.GetUnitsAsync(modelId, cancellationToken);
-        return units.Select(unit => new EquipmentUnitInfo(unit.Id, unit.PurchaseDate, unit.IsArchived, unit.ModelId)).ToList();
+        return units.Select(unit => new EquipmentUnitInfo(unit.Id, unit.PurchaseDate, unit.IsArchived)).ToList();
     }
 
     public async Task AddUnitAsync(int modelId, DateOnly purchaseDate, CancellationToken cancellationToken = default)

@@ -43,22 +43,23 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : ICa
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> AddModelAsync(NewEquipmentModel model, CancellationToken cancellationToken = default)
+    public async Task<bool> AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
+        CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        if (!await db.EquipmentCategories.AnyAsync(category => category.Id == model.CategoryId, cancellationToken))
+        if (!await db.EquipmentCategories.AnyAsync(category => category.Id == categoryId, cancellationToken))
         {
             return false;
         }
 
         db.EquipmentModels.Add(new EquipmentModel
         {
-            Name = model.Name,
-            Manufacturer = model.Manufacturer,
-            DailyRate = model.DailyRate,
-            Description = model.Description,
-            CategoryId = model.CategoryId
+            Name = name,
+            Manufacturer = manufacturer,
+            DailyRate = dailyRate,
+            Description = description,
+            CategoryId = categoryId
         });
         await db.SaveChangesAsync(cancellationToken);
         return true;
@@ -81,7 +82,7 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : ICa
         return await db.EquipmentUnits
             .Where(unit => unit.ModelId == modelId)
             .OrderBy(unit => unit.Id)
-            .Select(unit => new EquipmentUnitDto(unit.Id, unit.PurchaseDate, unit.IsArchived, unit.ModelId))
+            .Select(unit => new EquipmentUnitDto(unit.Id, unit.PurchaseDate, unit.IsArchived))
             .ToListAsync(cancellationToken);
     }
 
