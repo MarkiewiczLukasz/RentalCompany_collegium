@@ -43,7 +43,7 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
 
         var customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken)
             ?? throw new BusinessRuleException("Twoje konto nie ma profilu klienta.");
-        var orderLines = lines.Select(line => new NewOrderLine(line.ModelId, line.Quantity)).ToList();
+        var orderLines = lines.Select(line => (line.ModelId, line.Quantity)).ToList();
         if (!await orders.CreateOrderAsync(customerId, startDate, endDate, orderLines, cancellationToken))
         {
             throw new BusinessRuleException("Brak wystarczającej liczby wolnych egzemplarzy w wybranym terminie.");
@@ -106,12 +106,13 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
 
     private static int RentalDays(DateOnly startDate, DateOnly endDate) => endDate.DayNumber - startDate.DayNumber + 1;
 
-    private static OrderInfo ToInfo(OrderDto order)
+    private static OrderInfo ToInfo(RentalOrder order)
     {
-        var items = order.Items.Select(item => new OrderItemInfo(item.UnitId, item.ModelName, item.DailyRate)).ToList();
+        var items = order.Items.Select(item => new OrderItemInfo(item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
         var total = items.Sum(item => item.DailyRate) * RentalDays(order.StartDate, order.EndDate);
+        var customerName = order.Customer.FirstName + " " + order.Customer.LastName;
         return new OrderInfo(order.Id, order.StartDate, order.EndDate, ToStatus(order.Status), order.CreatedAt,
-            order.CustomerName, items, total);
+            customerName, items, total);
     }
 
     private static OrderStatus ToStatus(RentalOrderStatus status) => status switch

@@ -2,7 +2,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Data.Entities;
 
-internal sealed class Payment
+public sealed class Payment
 {
     public int Id { get; set; }
 

@@ -1,7 +1,6 @@
 using Core;
 using Core.Orders;
 using Data.Entities;
-using Data.Orders;
 using Tests.Fakes;
 using Xunit;
 
@@ -23,7 +22,7 @@ public sealed class OrderServiceTests
         Assert.True(repository.OrderCreated);
         Assert.Equal(1, repository.CreatedForCustomerId);
         Assert.Equal(Tomorrow, repository.CreatedStartDate);
-        Assert.Equal([new NewOrderLine(1, 2), new NewOrderLine(2, 1)], repository.CreatedLines);
+        Assert.Equal([(1, 2), (2, 1)], repository.CreatedLines);
     }
 
     [Fact]
@@ -95,8 +94,19 @@ public sealed class OrderServiceTests
     [Fact]
     public async Task GetMyOrders_CalculatesTotalPriceForWholePeriod()
     {
-        repository.Orders.Add(new OrderDto(5, new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22), RentalOrderStatus.Pending,
-            DateTime.UtcNow, "Jan Kowalski", [new OrderItemDto(1, "HRX 476", 80m), new OrderItemDto(7, "Wiertarka", 30m)]));
+        repository.Orders.Add(new RentalOrder
+        {
+            Id = 5,
+            StartDate = new DateOnly(2026, 12, 20),
+            EndDate = new DateOnly(2026, 12, 22),
+            Status = RentalOrderStatus.Pending,
+            Customer = new CustomerProfile { FirstName = "Jan", LastName = "Kowalski" },
+            Items =
+            [
+                new RentalOrderItem { UnitId = 1, DailyRate = 80m, Unit = new EquipmentUnit { Model = new EquipmentModel { Name = "HRX 476" } } },
+                new RentalOrderItem { UnitId = 7, DailyRate = 30m, Unit = new EquipmentUnit { Model = new EquipmentModel { Name = "Wiertarka" } } }
+            ]
+        });
 
         var orders = await CreateService().GetMyOrdersAsync();
 
