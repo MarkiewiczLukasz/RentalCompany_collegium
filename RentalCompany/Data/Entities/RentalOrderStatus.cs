@@ -1,6 +1,6 @@
 namespace Data.Entities;
 
-internal enum RentalOrderStatus
+public enum RentalOrderStatus
 {
     Pending,
     Active,
