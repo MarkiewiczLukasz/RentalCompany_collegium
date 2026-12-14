@@ -8,7 +8,11 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
 
     public string? AddedCategoryName { get; private set; }
 
-    public NewEquipmentModel? AddedModel { get; private set; }
+    public bool ModelAdded { get; private set; }
+
+    public decimal AddedModelDailyRate { get; private set; }
+
+    public string? AddedModelDescription { get; private set; }
 
     public bool IncludeArchivedRequested { get; private set; }
 
@@ -27,9 +31,12 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
         return Task.FromResult<IReadOnlyList<EquipmentModelDto>>([]);
     }
 
-    public Task<bool> AddModelAsync(NewEquipmentModel model, CancellationToken cancellationToken = default)
+    public Task<bool> AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
+        CancellationToken cancellationToken = default)
     {
-        AddedModel = model;
+        ModelAdded = true;
+        AddedModelDailyRate = dailyRate;
+        AddedModelDescription = description;
         return Task.FromResult(Result);
     }
 

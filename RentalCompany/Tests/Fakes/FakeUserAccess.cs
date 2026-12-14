@@ -1,6 +1,6 @@
 using Core.Authentication;
 
-namespace Tests.Catalog;
+namespace Tests.Fakes;
 
 internal sealed class FakeUserAccess(bool isAdmin) : IUserAccess
 {
