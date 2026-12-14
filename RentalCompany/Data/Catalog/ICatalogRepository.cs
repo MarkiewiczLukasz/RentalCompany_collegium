@@ -6,7 +6,8 @@ public interface ICatalogRepository
     Task<bool> AddCategoryAsync(string name, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<EquipmentModelDto>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default);
-    Task<bool> AddModelAsync(NewEquipmentModel model, CancellationToken cancellationToken = default);
+    Task<bool> AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
+        CancellationToken cancellationToken = default);
     Task<bool> ArchiveModelAsync(int modelId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<EquipmentUnitDto>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default);

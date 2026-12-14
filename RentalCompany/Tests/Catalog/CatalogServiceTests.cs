@@ -1,5 +1,6 @@
 using Core;
 using Core.Catalog;
+using Tests.Fakes;
 using Xunit;
 
 namespace Tests.Catalog;
@@ -48,10 +49,11 @@ public sealed class CatalogServiceTests
     [InlineData(0)]
     [InlineData(-10)]
     [InlineData(10.555)]
+    [InlineData(100_000.01)]
     public async Task AddModel_WithInvalidPrice_Throws(decimal dailyRate)
     {
         await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().AddModelAsync("HRX 476", "Honda", dailyRate, null, 1));
-        Assert.Null(repository.AddedModel);
+        Assert.False(repository.ModelAdded);
     }
 
     [Fact]
@@ -59,9 +61,9 @@ public sealed class CatalogServiceTests
     {
         await CreateService().AddModelAsync("HRX 476", "Honda", 80.50m, "   ", 1);
 
-        Assert.NotNull(repository.AddedModel);
-        Assert.Null(repository.AddedModel.Description);
-        Assert.Equal(80.50m, repository.AddedModel.DailyRate);
+        Assert.True(repository.ModelAdded);
+        Assert.Null(repository.AddedModelDescription);
+        Assert.Equal(80.50m, repository.AddedModelDailyRate);
     }
 
     [Fact]
