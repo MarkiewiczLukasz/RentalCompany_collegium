@@ -1,3 +1,3 @@
 namespace Core.Orders;
 
-public sealed record OrderItemDto(int UnitId, string ModelName, decimal DailyRate);
+public sealed record OrderItemDto(int Id, int UnitId, string ModelName, decimal DailyRate);

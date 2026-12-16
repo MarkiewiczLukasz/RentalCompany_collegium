@@ -4,5 +4,6 @@ public enum RegistrationStatus
 {
     Succeeded,
     EmailTaken,
+    InvalidEmail,
     WeakPassword
 }
