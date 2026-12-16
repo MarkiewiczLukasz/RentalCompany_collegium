@@ -21,28 +21,9 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
         ValidatePeriod(startDate, endDate);
-        if (lines.Count == 0)
-        {
-            throw new BusinessRuleException("Wybierz co najmniej jeden sprzęt.");
-        }
+        ValidateLines(lines);
 
-        if (lines.Any(line => line.Quantity < 1))
-        {
-            throw new BusinessRuleException("Ilość sprzętu musi być większa od 0.");
-        }
-
-        if (lines.Sum(line => line.Quantity) > MaxUnitsPerOrder)
-        {
-            throw new BusinessRuleException($"Jedno zamówienie może mieć najwyżej {MaxUnitsPerOrder} sztuk sprzętu.");
-        }
-
-        if (lines.Select(line => line.ModelId).Distinct().Count() != lines.Count)
-        {
-            throw new BusinessRuleException("Każdy model może wystąpić w zamówieniu tylko raz.");
-        }
-
-        var customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken)
-            ?? throw new BusinessRuleException("Twoje konto nie ma profilu klienta.");
+        var customerId = await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
         var orderLines = lines.Select(line => (line.ModelId, line.Quantity)).ToList();
         if (!await orders.CreateOrderAsync(customerId, startDate, endDate, orderLines, cancellationToken))
         {
@@ -73,22 +54,18 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
     public async Task CancelOrderAsync(int orderId, CancellationToken cancellationToken = default)
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
-        int? customerId = null;
-        if (!user.Roles.Contains(AppRoles.Admin))
-        {
-            customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken)
-                ?? throw new BusinessRuleException("Twoje konto nie ma profilu klienta.");
-        }
-
+        int? customerId = user.Roles.Contains(AppRoles.Admin)
+            ? null
+            : await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
         if (!await orders.CancelOrderAsync(orderId, customerId, cancellationToken))
         {
-            throw new BusinessRuleException("Można anulować tylko własne zamówienie, które nie zostało jeszcze rozpoczęte.");
+            throw new BusinessRuleException("Można anulować tylko własne zamówienie, które nie zostało jeszcze opłacone.");
         }
     }
 
     private static void ValidatePeriod(DateOnly startDate, DateOnly endDate)
     {
-        if (startDate < DateOnly.FromDateTime(DateTime.Today))
+        if (startDate < BusinessDate.Today)
         {
             throw new BusinessRuleException("Wypożyczenie nie może zaczynać się w przeszłości.");
         }
@@ -98,21 +75,41 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
             throw new BusinessRuleException("Data końca nie może być wcześniejsza niż data początku.");
         }
 
-        if (RentalDays(startDate, endDate) > MaxRentalDays)
+        if (RentalPricing.RentalDays(startDate, endDate) > MaxRentalDays)
         {
             throw new BusinessRuleException($"Wypożyczenie może trwać najwyżej {MaxRentalDays} dni.");
         }
     }
 
-    private static int RentalDays(DateOnly startDate, DateOnly endDate) => endDate.DayNumber - startDate.DayNumber + 1;
+    private static void ValidateLines(IReadOnlyList<OrderLineDto> lines)
+    {
+        if (lines.Count == 0)
+        {
+            throw new BusinessRuleException("Wybierz co najmniej jeden sprzęt.");
+        }
+
+        if (lines.Any(line => line.Quantity < 1))
+        {
+            throw new BusinessRuleException("Ilość sprzętu musi być większa od 0.");
+        }
+
+        if (lines.Sum(line => line.Quantity) > MaxUnitsPerOrder)
+        {
+            throw new BusinessRuleException($"Jedno zamówienie może mieć najwyżej {MaxUnitsPerOrder} sztuk sprzętu.");
+        }
+
+        if (lines.Select(line => line.ModelId).Distinct().Count() != lines.Count)
+        {
+            throw new BusinessRuleException("Każdy model może wystąpić w zamówieniu tylko raz.");
+        }
+    }
 
     private static OrderDto ToDto(RentalOrder order)
     {
-        var items = order.Items.Select(item => new OrderItemDto(item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
-        var total = items.Sum(item => item.DailyRate) * RentalDays(order.StartDate, order.EndDate);
-        var customerName = order.Customer.FirstName + " " + order.Customer.LastName;
+        var items = order.Items.Select(item => new OrderItemDto(item.Id, item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
+        var customerName = $"{order.Customer.FirstName} {order.Customer.LastName}";
         return new OrderDto(order.Id, order.StartDate, order.EndDate, ToStatus(order.Status), order.CreatedAt,
-            customerName, items, total);
+            customerName, items, RentalPricing.TotalPrice(order));
     }
 
     private static OrderStatus ToStatus(RentalOrderStatus status) => status switch

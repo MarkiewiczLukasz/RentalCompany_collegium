@@ -8,6 +8,7 @@ public interface IOrderRepository
     Task<int> CountAvailableUnitsAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default);
     Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<(int ModelId, int Quantity)> lines,
         CancellationToken cancellationToken = default);
+    Task<RentalOrder?> GetOrderAsync(int orderId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default);
     Task<bool> CancelOrderAsync(int orderId, int? customerId, CancellationToken cancellationToken = default);
 }

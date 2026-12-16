@@ -1,6 +1,9 @@
 using Data.Authentication;
 using Data.Catalog;
+using Data.Maintenance;
 using Data.Orders;
+using Data.Payments;
+using Data.Returns;
 using Data.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -38,6 +41,9 @@ public static class DependencyInjection
         services.AddSingleton<IIdentityGateway, IdentityGateway>();
         services.AddSingleton<ICatalogRepository, CatalogRepository>();
         services.AddSingleton<IOrderRepository, OrderRepository>();
+        services.AddSingleton<IPaymentRepository, PaymentRepository>();
+        services.AddSingleton<IReturnRepository, ReturnRepository>();
+        services.AddSingleton<IMaintenanceRepository, MaintenanceRepository>();
         services.AddHostedService<DatabaseInitializer>();
         return services;
     }

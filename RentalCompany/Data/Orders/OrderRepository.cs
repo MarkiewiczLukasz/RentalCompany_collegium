@@ -5,104 +5,94 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Data.Orders;
 
-internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : IOrderRepository
+internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repository(scopeFactory), IOrderRepository
 {
-    public async Task<int?> GetCustomerIdAsync(string userId, CancellationToken cancellationToken = default)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        return await db.CustomerProfiles
+    public Task<int?> GetCustomerIdAsync(string userId, CancellationToken cancellationToken = default)
+        => UseDbAsync(db => db.CustomerProfiles
             .Where(profile => profile.UserId == userId)
             .Select(profile => (int?)profile.Id)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
+            .FirstOrDefaultAsync(cancellationToken));
 
-    public async Task<int> CountAvailableUnitsAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        return await AvailableUnits(db, modelId, startDate, endDate).CountAsync(cancellationToken);
-    }
+    public Task<int> CountAvailableUnitsAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
+        => UseDbAsync(db => AvailableUnits(db, modelId, startDate, endDate).CountAsync(cancellationToken));
 
-    public async Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<(int ModelId, int Quantity)> lines,
+    public Task<bool> CreateOrderAsync(int customerId, DateOnly startDate, DateOnly endDate, IReadOnlyList<(int ModelId, int Quantity)> lines,
         CancellationToken cancellationToken = default)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var modelIds = lines.Select(line => line.ModelId).ToArray();
-        await db.Database.ExecuteSqlAsync(
-            $"SELECT 1 FROM \"EquipmentUnits\" WHERE \"ModelId\" = ANY({modelIds}) FOR UPDATE", cancellationToken);
-
-        var prices = await db.EquipmentModels
-            .Where(model => modelIds.Contains(model.Id) && !model.IsArchived)
-            .ToDictionaryAsync(model => model.Id, model => model.DailyRate, cancellationToken);
-
-        var items = new List<RentalOrderItem>();
-        foreach (var line in lines)
+        => UseDbAsync(async db =>
         {
-            if (!prices.TryGetValue(line.ModelId, out var dailyRate))
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var modelIds = lines.Select(line => line.ModelId).ToArray();
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM \"EquipmentUnits\" WHERE \"ModelId\" = ANY({modelIds}) FOR UPDATE", cancellationToken);
+
+            var prices = await db.EquipmentModels
+                .Where(model => modelIds.Contains(model.Id) && !model.IsArchived)
+                .ToDictionaryAsync(model => model.Id, model => model.DailyRate, cancellationToken);
+
+            var items = new List<RentalOrderItem>();
+            foreach (var line in lines)
             {
-                return false;
+                if (!prices.TryGetValue(line.ModelId, out var dailyRate))
+                {
+                    return false;
+                }
+
+                var unitIds = await AvailableUnits(db, line.ModelId, startDate, endDate)
+                    .OrderBy(unit => unit.Id)
+                    .Select(unit => unit.Id)
+                    .Take(line.Quantity)
+                    .ToListAsync(cancellationToken);
+                if (unitIds.Count < line.Quantity)
+                {
+                    return false;
+                }
+
+                items.AddRange(unitIds.Select(unitId => new RentalOrderItem { UnitId = unitId, DailyRate = dailyRate }));
             }
 
-            var unitIds = await AvailableUnits(db, line.ModelId, startDate, endDate)
-                .OrderBy(unit => unit.Id)
-                .Select(unit => unit.Id)
-                .Take(line.Quantity)
-                .ToListAsync(cancellationToken);
-            if (unitIds.Count < line.Quantity)
+            db.RentalOrders.Add(new RentalOrder
             {
-                return false;
-            }
-
-            items.AddRange(unitIds.Select(unitId => new RentalOrderItem { UnitId = unitId, DailyRate = dailyRate }));
-        }
-
-        db.RentalOrders.Add(new RentalOrder
-        {
-            CustomerId = customerId,
-            StartDate = startDate,
-            EndDate = endDate,
-            Status = RentalOrderStatus.Pending,
-            CreatedAt = DateTime.UtcNow,
-            Items = items
+                CustomerId = customerId,
+                StartDate = startDate,
+                EndDate = endDate,
+                Status = RentalOrderStatus.Pending,
+                CreatedAt = DateTime.UtcNow,
+                Items = items
+            });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
         });
-        await db.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return true;
-    }
+
+    public Task<RentalOrder?> GetOrderAsync(int orderId, CancellationToken cancellationToken = default)
+        => UseDbAsync(db => OrdersWithDetails(db).FirstOrDefaultAsync(order => order.Id == orderId, cancellationToken));
 
     public async Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        return await db.RentalOrders
-            .AsNoTracking()
-            .Include(order => order.Customer)
-            .Include(order => order.Items).ThenInclude(item => item.Unit).ThenInclude(unit => unit.Model)
+        => await UseDbAsync(db => OrdersWithDetails(db)
             .Where(order => customerId == null || order.CustomerId == customerId)
             .OrderByDescending(order => order.CreatedAt)
-            .ToListAsync(cancellationToken);
-    }
+            .ToListAsync(cancellationToken));
 
     public async Task<bool> CancelOrderAsync(int orderId, int? customerId, CancellationToken cancellationToken = default)
-    {
-        await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<RentalDbContext>();
-        var updated = await db.RentalOrders
+        => await UseDbAsync(db => db.RentalOrders
             .Where(order => order.Id == orderId && order.Status == RentalOrderStatus.Pending
                 && (customerId == null || order.CustomerId == customerId))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.Status, RentalOrderStatus.Cancelled), cancellationToken);
-        return updated > 0;
-    }
+            .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.Status, RentalOrderStatus.Cancelled), cancellationToken)) > 0;
+
+    private static IQueryable<RentalOrder> OrdersWithDetails(RentalDbContext db)
+        => db.RentalOrders
+            .AsNoTracking()
+            .Include(order => order.Customer)
+            .Include(order => order.Items).ThenInclude(item => item.Unit).ThenInclude(unit => unit.Model);
 
     private static IQueryable<EquipmentUnit> AvailableUnits(RentalDbContext db, int modelId, DateOnly startDate, DateOnly endDate)
-        => db.EquipmentUnits.Where(unit => unit.ModelId == modelId && !unit.IsArchived && !unit.Model.IsArchived
-            && !db.RentalOrderItems.Any(item => item.UnitId == unit.Id
-                && (item.Order.Status == RentalOrderStatus.Pending || item.Order.Status == RentalOrderStatus.Active)
-                && item.Order.StartDate <= endDate && item.Order.EndDate >= startDate)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return db.EquipmentUnits.Where(unit => unit.ModelId == modelId && !unit.IsArchived && !unit.Model.IsArchived
+            && !db.RentalOrderItems.Any(item => item.UnitId == unit.Id && item.Order.StartDate <= endDate
+                && ((item.Order.Status == RentalOrderStatus.Pending && item.Order.EndDate >= startDate)
+                    || (item.Order.Status == RentalOrderStatus.Active && (item.Order.EndDate >= startDate || item.Order.EndDate < today))))
             && !db.MaintenanceRecords.Any(record => record.UnitId == unit.Id
                 && record.StartDate <= endDate && (record.EndDate == null || record.EndDate >= startDate)));
+    }
 }

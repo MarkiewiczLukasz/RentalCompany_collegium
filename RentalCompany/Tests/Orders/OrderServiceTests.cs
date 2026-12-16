@@ -94,24 +94,14 @@ public sealed class OrderServiceTests
     [Fact]
     public async Task GetMyOrders_CalculatesTotalPriceForWholePeriod()
     {
-        repository.Orders.Add(new RentalOrder
-        {
-            Id = 5,
-            StartDate = new DateOnly(2026, 12, 20),
-            EndDate = new DateOnly(2026, 12, 22),
-            Status = RentalOrderStatus.Pending,
-            Customer = new CustomerProfile { FirstName = "Jan", LastName = "Kowalski" },
-            Items =
-            [
-                new RentalOrderItem { UnitId = 1, DailyRate = 80m, Unit = new EquipmentUnit { Model = new EquipmentModel { Name = "HRX 476" } } },
-                new RentalOrderItem { UnitId = 7, DailyRate = 30m, Unit = new EquipmentUnit { Model = new EquipmentModel { Name = "Wiertarka" } } }
-            ]
-        });
+        repository.Orders.Add(TestOrders.Create(new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22), dailyRates: [80m, 30m]));
 
         var orders = await CreateService().GetMyOrdersAsync();
 
         Assert.Equal(330m, orders[0].TotalPrice);
         Assert.Equal(OrderStatus.Pending, orders[0].Status);
+        Assert.Equal("Jan Kowalski", orders[0].CustomerName);
+        Assert.Equal([1, 2], orders[0].Items.Select(item => item.Id));
     }
 
     [Fact]
