@@ -17,6 +17,12 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
 
     public bool IncludeArchivedRequested { get; private set; }
 
+    public string? RequestedSearch { get; private set; }
+
+    public int? RequestedCategoryId { get; private set; }
+
+    public bool ModelUpdated { get; private set; }
+
     public Task<IReadOnlyList<EquipmentCategory>> GetCategoriesAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<EquipmentCategory>>([new EquipmentCategory { Id = 1, Name = "Kosiarki" }]);
 
@@ -26,9 +32,12 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
         return Task.FromResult(Result);
     }
 
-    public Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(string? search, int? categoryId, bool includeArchived, int skip, int take,
+        CancellationToken cancellationToken = default)
     {
         IncludeArchivedRequested = includeArchived;
+        RequestedSearch = search;
+        RequestedCategoryId = categoryId;
         return Task.FromResult<IReadOnlyList<EquipmentModel>>([]);
     }
 
@@ -41,7 +50,17 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
         return Task.FromResult(Result);
     }
 
+    public Task<bool> UpdateModelAsync(int modelId, string name, string manufacturer, decimal dailyRate, string? description,
+        int categoryId, CancellationToken cancellationToken = default)
+    {
+        ModelUpdated = true;
+        return Task.FromResult(Result);
+    }
+
     public Task<bool> ArchiveModelAsync(int modelId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Result);
+
+    public Task<bool> DeleteModelAsync(int modelId, CancellationToken cancellationToken = default)
         => Task.FromResult(Result);
 
     public Task<IReadOnlyList<EquipmentUnit>> GetUnitsAsync(int modelId, CancellationToken cancellationToken = default)
@@ -50,6 +69,12 @@ internal sealed class FakeCatalogRepository : ICatalogRepository
     public Task<bool> AddUnitAsync(int modelId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
         => Task.FromResult(Result);
 
+    public Task<bool> UpdateUnitAsync(int unitId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
+        => Task.FromResult(Result);
+
     public Task<bool> ArchiveUnitAsync(int unitId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Result);
+
+    public Task<bool> DeleteUnitAsync(int unitId, CancellationToken cancellationToken = default)
         => Task.FromResult(Result);
 }

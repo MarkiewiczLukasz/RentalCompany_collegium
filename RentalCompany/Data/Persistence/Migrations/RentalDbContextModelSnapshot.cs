@@ -622,8 +622,8 @@ namespace Data.Persistence.Migrations
             modelBuilder.Entity("Data.Entities.ReturnInspection", b =>
                 {
                     b.HasOne("Data.Entities.RentalOrderItem", "OrderItem")
-                        .WithMany()
-                        .HasForeignKey("OrderItemId")
+                        .WithOne("Inspection")
+                        .HasForeignKey("Data.Entities.ReturnInspection", "OrderItemId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -684,6 +684,11 @@ namespace Data.Persistence.Migrations
             modelBuilder.Entity("Data.Entities.RentalOrder", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Data.Entities.RentalOrderItem", b =>
+                {
+                    b.Navigation("Inspection");
                 });
 #pragma warning restore 612, 618
         }

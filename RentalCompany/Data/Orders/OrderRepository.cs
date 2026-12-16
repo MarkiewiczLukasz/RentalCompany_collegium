@@ -64,13 +64,70 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repos
             return true;
         });
 
+    public Task<bool> AddItemAsync(int orderId, int modelId, CancellationToken cancellationToken = default)
+        => UseDbAsync(async db =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await LockOrderAsync(db, orderId, cancellationToken);
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT 1 FROM \"EquipmentUnits\" WHERE \"ModelId\" = {modelId} FOR UPDATE", cancellationToken);
+
+            var order = await db.RentalOrders.FirstOrDefaultAsync(
+                order => order.Id == orderId && order.Status == RentalOrderStatus.Pending, cancellationToken);
+            var dailyRate = await db.EquipmentModels
+                .Where(model => model.Id == modelId && !model.IsArchived)
+                .Select(model => (decimal?)model.DailyRate)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (order is null || dailyRate is null)
+            {
+                return false;
+            }
+
+            var unitId = await AvailableUnits(db, modelId, order.StartDate, order.EndDate)
+                .OrderBy(unit => unit.Id)
+                .Select(unit => (int?)unit.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (unitId is null)
+            {
+                return false;
+            }
+
+            db.RentalOrderItems.Add(new RentalOrderItem { OrderId = orderId, UnitId = unitId.Value, DailyRate = dailyRate.Value });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        });
+
+    public Task<bool> RemoveItemAsync(int orderId, int itemId, CancellationToken cancellationToken = default)
+        => UseDbAsync(async db =>
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await LockOrderAsync(db, orderId, cancellationToken);
+            var canRemove = await db.RentalOrders.AnyAsync(order => order.Id == orderId && order.Status == RentalOrderStatus.Pending, cancellationToken)
+                && await db.RentalOrderItems.CountAsync(item => item.OrderId == orderId, cancellationToken) > 1;
+            var removed = canRemove && await db.RentalOrderItems
+                .Where(item => item.Id == itemId && item.OrderId == orderId)
+                .ExecuteDeleteAsync(cancellationToken) > 0;
+            if (!removed)
+            {
+                return false;
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        });
+
     public Task<RentalOrder?> GetOrderAsync(int orderId, CancellationToken cancellationToken = default)
         => UseDbAsync(db => OrdersWithDetails(db).FirstOrDefaultAsync(order => order.Id == orderId, cancellationToken));
 
-    public async Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, int skip, int take,
+        CancellationToken cancellationToken = default)
         => await UseDbAsync(db => OrdersWithDetails(db)
             .Where(order => customerId == null || order.CustomerId == customerId)
             .OrderByDescending(order => order.CreatedAt)
+            .ThenByDescending(order => order.Id)
+            .Skip(skip)
+            .Take(take)
             .ToListAsync(cancellationToken));
 
     public async Task<bool> CancelOrderAsync(int orderId, int? customerId, CancellationToken cancellationToken = default)
@@ -79,20 +136,39 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repos
                 && (customerId == null || order.CustomerId == customerId))
             .ExecuteUpdateAsync(setters => setters.SetProperty(order => order.Status, RentalOrderStatus.Cancelled), cancellationToken)) > 0;
 
+    private static Task LockOrderAsync(RentalDbContext db, int orderId, CancellationToken cancellationToken)
+        => db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"RentalOrders\" WHERE \"Id\" = {orderId} FOR UPDATE", cancellationToken);
+
     private static IQueryable<RentalOrder> OrdersWithDetails(RentalDbContext db)
         => db.RentalOrders
             .AsNoTracking()
             .Include(order => order.Customer)
-            .Include(order => order.Items).ThenInclude(item => item.Unit).ThenInclude(unit => unit.Model);
+            .Include(order => order.Items).ThenInclude(item => item.Unit).ThenInclude(unit => unit.Model)
+            .Include(order => order.Items).ThenInclude(item => item.Inspection);
 
     private static IQueryable<EquipmentUnit> AvailableUnits(RentalDbContext db, int modelId, DateOnly startDate, DateOnly endDate)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        return db.EquipmentUnits.Where(unit => unit.ModelId == modelId && !unit.IsArchived && !unit.Model.IsArchived
-            && !db.RentalOrderItems.Any(item => item.UnitId == unit.Id && item.Order.StartDate <= endDate
-                && ((item.Order.Status == RentalOrderStatus.Pending && item.Order.EndDate >= startDate)
-                    || (item.Order.Status == RentalOrderStatus.Active && (item.Order.EndDate >= startDate || item.Order.EndDate < today))))
-            && !db.MaintenanceRecords.Any(record => record.UnitId == unit.Id
-                && record.StartDate <= endDate && (record.EndDate == null || record.EndDate >= startDate)));
+
+        var reservedUnitIds = db.RentalOrderItems
+            .Where(item => item.Order.Status == RentalOrderStatus.Pending
+                && item.Order.StartDate <= endDate && item.Order.EndDate >= startDate)
+            .Select(item => item.UnitId);
+
+        var rentedUnitIds = db.RentalOrderItems
+            .Where(item => item.Order.Status == RentalOrderStatus.Active
+                && item.Order.StartDate <= endDate && (item.Order.EndDate >= startDate || item.Order.EndDate < today))
+            .Select(item => item.UnitId);
+
+        var unitIdsInRepair = db.MaintenanceRecords
+            .Where(record => record.StartDate <= endDate && (record.EndDate == null || record.EndDate >= startDate))
+            .Select(record => record.UnitId);
+
+        return db.EquipmentUnits.Where(unit => unit.ModelId == modelId
+            && !unit.IsArchived
+            && !unit.Model.IsArchived
+            && !reservedUnitIds.Contains(unit.Id)
+            && !rentedUnitIds.Contains(unit.Id)
+            && !unitIdsInRepair.Contains(unit.Id));
     }
 }

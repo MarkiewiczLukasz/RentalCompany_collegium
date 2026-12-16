@@ -150,4 +150,98 @@ public sealed class OrderServiceTests
 
         await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().GetAvailabilityAsync(1, yesterday, Tomorrow));
     }
+
+    [Fact]
+    public async Task GetMyOrders_ShowsRentalAndDamageChargesSeparately()
+    {
+        var order = TestOrders.Create(new DateOnly(2026, 12, 20), new DateOnly(2026, 12, 22), RentalOrderStatus.Returned, dailyRates: [80m, 30m]);
+        order.Items[1].Inspection = new ReturnInspection { IsDamaged = true, DamageCharge = 150m };
+        repository.Orders.Add(order);
+
+        var result = (await CreateService().GetMyOrdersAsync())[0];
+
+        Assert.Equal([new ChargeDto("Wypożyczenie", 330m), new ChargeDto("Szkody", 150m)], result.Charges);
+        Assert.Equal(480m, result.TotalPrice);
+    }
+
+    [Fact]
+    public async Task AddItem_ToOwnPendingOrder_AddsModel()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, dailyRates: [80m]);
+
+        await CreateService().AddItemAsync(5, 7);
+
+        Assert.Equal(7, repository.AddedModelId);
+    }
+
+    [Fact]
+    public async Task AddItem_ToPaidOrder_Throws()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, RentalOrderStatus.Active, dailyRates: [80m]);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().AddItemAsync(5, 7));
+        Assert.Null(repository.AddedModelId);
+    }
+
+    [Fact]
+    public async Task AddItem_ToOrderOfAnotherCustomer_Throws()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, customerId: 2, dailyRates: [80m]);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().AddItemAsync(5, 7));
+    }
+
+    [Fact]
+    public async Task AddItem_WhenNoFreeUnit_Throws()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, dailyRates: [80m]);
+        repository.Result = false;
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().AddItemAsync(5, 7));
+    }
+
+    [Fact]
+    public async Task RemoveItem_RemovesChosenItem()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, dailyRates: [80m, 30m]);
+
+        await CreateService().RemoveItemAsync(5, 2);
+
+        Assert.Equal(2, repository.RemovedItemId);
+    }
+
+    [Fact]
+    public async Task RemoveItem_LastItem_Throws()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, dailyRates: [80m]);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().RemoveItemAsync(5, 1));
+        Assert.Null(repository.RemovedItemId);
+    }
+
+    [Fact]
+    public async Task RemoveItem_NotInOrder_Throws()
+    {
+        repository.Order = TestOrders.Create(Tomorrow, Tomorrow, dailyRates: [80m, 30m]);
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().RemoveItemAsync(5, 99));
+    }
+
+    [Fact]
+    public async Task GetAllOrders_TranslatesPageToSkipAndTake()
+    {
+        await CreateService(isAdmin: true).GetAllOrdersAsync(page: 3, pageSize: 20);
+
+        Assert.Equal(40, repository.RequestedSkip);
+        Assert.Equal(20, repository.RequestedTake);
+    }
+
+    [Theory]
+    [InlineData(0, 20)]
+    [InlineData(1, 0)]
+    [InlineData(1, 101)]
+    public async Task GetAllOrders_WithInvalidPage_Throws(int page, int pageSize)
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService(isAdmin: true).GetAllOrdersAsync(page, pageSize));
+    }
 }

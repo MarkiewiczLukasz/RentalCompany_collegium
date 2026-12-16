@@ -26,13 +26,24 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
             return true;
         });
 
-    public async Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(bool includeArchived, CancellationToken cancellationToken = default)
-        => await UseDbAsync(db => db.EquipmentModels
+    public async Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(string? search, int? categoryId, bool includeArchived, int skip,
+        int take, CancellationToken cancellationToken = default)
+    {
+        var pattern = search is null ? null : $"%{EscapeLike(search)}%";
+        return await UseDbAsync(db => db.EquipmentModels
             .AsNoTracking()
             .Include(model => model.Category)
             .Where(model => includeArchived || !model.IsArchived)
+            .Where(model => categoryId == null || model.CategoryId == categoryId)
+            .Where(model => pattern == null
+                || EF.Functions.ILike(model.Name, pattern, "\\")
+                || EF.Functions.ILike(model.Manufacturer, pattern, "\\"))
             .OrderBy(model => model.Name)
+            .ThenBy(model => model.Id)
+            .Skip(skip)
+            .Take(take)
             .ToListAsync(cancellationToken));
+    }
 
     public Task<bool> AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
         CancellationToken cancellationToken = default)
@@ -54,6 +65,22 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
             await db.SaveChangesAsync(cancellationToken);
             return true;
         });
+
+    public async Task<bool> UpdateModelAsync(int modelId, string name, string manufacturer, decimal dailyRate, string? description,
+        int categoryId, CancellationToken cancellationToken = default)
+        => await UseDbAsync(db => db.EquipmentModels
+            .Where(model => model.Id == modelId && db.EquipmentCategories.Any(category => category.Id == categoryId))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(model => model.Name, name)
+                .SetProperty(model => model.Manufacturer, manufacturer)
+                .SetProperty(model => model.DailyRate, dailyRate)
+                .SetProperty(model => model.Description, description)
+                .SetProperty(model => model.CategoryId, categoryId), cancellationToken)) > 0;
+
+    public async Task<bool> DeleteModelAsync(int modelId, CancellationToken cancellationToken = default)
+        => await UseDbAsync(db => db.EquipmentModels
+            .Where(model => model.Id == modelId && !db.EquipmentUnits.Any(unit => unit.ModelId == model.Id))
+            .ExecuteDeleteAsync(cancellationToken)) > 0;
 
     public async Task<bool> ArchiveModelAsync(int modelId, CancellationToken cancellationToken = default)
         => await UseDbAsync(db => db.EquipmentModels
@@ -80,6 +107,18 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
             return true;
         });
 
+    public async Task<bool> UpdateUnitAsync(int unitId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
+        => await UseDbAsync(db => db.EquipmentUnits
+            .Where(unit => unit.Id == unitId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.PurchaseDate, purchaseDate), cancellationToken)) > 0;
+
+    public async Task<bool> DeleteUnitAsync(int unitId, CancellationToken cancellationToken = default)
+        => await UseDbAsync(db => db.EquipmentUnits
+            .Where(unit => unit.Id == unitId
+                && !db.RentalOrderItems.Any(item => item.UnitId == unit.Id)
+                && !db.MaintenanceRecords.Any(record => record.UnitId == unit.Id))
+            .ExecuteDeleteAsync(cancellationToken)) > 0;
+
     public async Task<bool> ArchiveUnitAsync(int unitId, CancellationToken cancellationToken = default)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
@@ -90,4 +129,7 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
             .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.IsArchived, true), cancellationToken));
         return updated > 0;
     }
+
+    private static string EscapeLike(string value)
+        => value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

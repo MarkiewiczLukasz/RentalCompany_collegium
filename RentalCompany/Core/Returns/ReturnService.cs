@@ -20,7 +20,7 @@ internal sealed class ReturnService(IReturnRepository returns, IUserAccess userA
         }
 
         var inspections = items.Select(ToInspection).ToList();
-        if (!await returns.ReturnOrderAsync(orderId, inspections, cancellationToken))
+        if (!await DataErrors.TranslateAsync(() => returns.ReturnOrderAsync(orderId, inspections, cancellationToken)))
         {
             throw new BusinessRuleException("Zwrot możliwy jest tylko dla wypożyczonego zamówienia, z oględzinami wszystkich jego pozycji.");
         }

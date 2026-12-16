@@ -56,4 +56,18 @@ docker compose stop
 | Admin | `admin@rental.local` | `Admin123456!` |
 | User | `user@rental.local` | `User1234567!` |
 
+### Dane demonstracyjne
+
+Po pierwszym uruchomieniu aplikacji można załadować przykładowe dane (min. 20 wierszy w każdej głównej tabeli):
+
+```powershell
+Get-Content database/seed.sql | docker compose exec -T db psql -U rental -d rental_company
+```
+
+## Baza danych
+
+- [Diagram ERD i opis relacji](docs/ERD.md)
+- [Schemat, dane demo, ograniczenia i raporty SQL](docs/DATABASE.md)
+- `database/schema.sql`, `database/seed.sql` i `database/seed-bulk.sql` (dziesiątki tysięcy rekordów do testów wydajności)
+
 Informacje o architekturze, migracjach i pracy z kodem: [dokumentacja dla zespołu](docs/DEVELOPMENT.md).
