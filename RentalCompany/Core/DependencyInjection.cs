@@ -3,6 +3,7 @@ using Core.Catalog;
 using Core.Maintenance;
 using Core.Orders;
 using Core.Payments;
+using Core.Reports;
 using Core.Returns;
 using Data;
 using Microsoft.Extensions.Configuration;
@@ -26,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentService, PaymentService>();
         services.AddScoped<IReturnService, ReturnService>();
         services.AddScoped<IMaintenanceService, MaintenanceService>();
+        services.AddScoped<IReportService, ReportService>();
         return services;
     }
 }

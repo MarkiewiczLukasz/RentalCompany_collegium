@@ -18,4 +18,6 @@ public sealed class RentalOrderItem
 
     [DeleteBehavior(DeleteBehavior.Restrict)]
     public EquipmentUnit Unit { get; set; } = null!;
+
+    public ReturnInspection? Inspection { get; set; }
 }

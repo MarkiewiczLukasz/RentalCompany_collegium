@@ -15,12 +15,7 @@ internal sealed class PaymentService(IOrderRepository orders, IPaymentRepository
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
         var customerId = await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
-        var order = await orders.GetOrderAsync(orderId, cancellationToken);
-        if (order is null || order.CustomerId != customerId)
-        {
-            throw new BusinessRuleException("Nie znaleziono zamówienia.");
-        }
-
+        var order = await orders.RequireOwnOrderAsync(orderId, customerId, cancellationToken);
         if (order.Status != RentalOrderStatus.Pending)
         {
             throw new BusinessRuleException(NotPayableError);
@@ -31,9 +26,9 @@ internal sealed class PaymentService(IOrderRepository orders, IPaymentRepository
             throw new BusinessRuleException("Termin wypożyczenia już minął. Złóż nowe zamówienie.");
         }
 
-        var amount = RentalPricing.TotalPrice(order);
+        var amount = OrderCharges.RentalFee(order).Amount;
         var approved = gateway.Authorize(amount);
-        if (!await payments.RecordPaymentAsync(orderId, amount, approved, cancellationToken))
+        if (!await DataErrors.TranslateAsync(() => payments.RecordPaymentAsync(orderId, amount, approved, cancellationToken)))
         {
             throw new BusinessRuleException(NotPayableError);
         }
