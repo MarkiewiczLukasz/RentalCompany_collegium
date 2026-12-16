@@ -8,7 +8,7 @@ Diagram i opis relacji: [ERD.md](ERD.md).
 | Plik | Zawartość |
 |---|---|
 | `database/schema.sql` | pełny schemat wygenerowany z migracji EF Core (`dotnet ef migrations script`) |
-| `database/seed.sql` | dane demonstracyjne: min. 20 wierszy w każdej głównej tabeli |
+| `database/seed.sql` | dane demonstracyjne |
 | `database/seed-bulk.sql` | opcjonalny duży zestaw do testów wydajności: dziesiątki tysięcy rekordów |
 
 ## Uruchomienie od zera

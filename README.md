@@ -58,7 +58,7 @@ docker compose stop
 
 ### Dane demonstracyjne
 
-Po pierwszym uruchomieniu aplikacji można załadować przykładowe dane (min. 20 wierszy w każdej głównej tabeli):
+Po pierwszym uruchomieniu aplikacji można załadować przykładowe dane:
 
 ```powershell
 Get-Content database/seed.sql | docker compose exec -T db psql -U rental -d rental_company
