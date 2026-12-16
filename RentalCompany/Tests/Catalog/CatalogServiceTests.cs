@@ -103,4 +103,64 @@ public sealed class CatalogServiceTests
 
         Assert.False(repository.IncludeArchivedRequested);
     }
+
+    [Fact]
+    public async Task GetModels_PassesTrimmedSearchAndCategory()
+    {
+        await CreateService(isAdmin: false).GetModelsAsync("  honda ", 3);
+
+        Assert.Equal("honda", repository.RequestedSearch);
+        Assert.Equal(3, repository.RequestedCategoryId);
+    }
+
+    [Fact]
+    public async Task GetModels_WithBlankSearch_SearchesEverything()
+    {
+        await CreateService(isAdmin: false).GetModelsAsync("   ");
+
+        Assert.Null(repository.RequestedSearch);
+    }
+
+    [Fact]
+    public async Task UpdateModel_ValidatesLikeAdd()
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().UpdateModelAsync(1, "", "Honda", 80m, null, 1));
+        Assert.False(repository.ModelUpdated);
+    }
+
+    [Fact]
+    public async Task UpdateModel_WithValidData_Updates()
+    {
+        await CreateService().UpdateModelAsync(1, "HRX 476", "Honda", 85m, null, 1);
+
+        Assert.True(repository.ModelUpdated);
+    }
+
+    [Fact]
+    public async Task DeleteModel_WhenModelHasUnits_Throws()
+    {
+        repository.Result = false;
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().DeleteModelAsync(1));
+    }
+
+    [Fact]
+    public async Task DeleteUnit_WhenUnitHasHistory_Throws()
+    {
+        repository.Result = false;
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().DeleteUnitAsync(1));
+    }
+
+    [Fact]
+    public async Task UpdateUnit_WithFuturePurchaseDate_Throws()
+    {
+        await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().UpdateUnitAsync(1, DateOnly.FromDateTime(DateTime.Today.AddDays(1))));
+    }
+
+    [Fact]
+    public async Task DeleteModel_AsCustomer_Throws()
+    {
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => CreateService(isAdmin: false).DeleteModelAsync(1));
+    }
 }

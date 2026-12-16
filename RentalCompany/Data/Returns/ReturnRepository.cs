@@ -24,7 +24,9 @@ internal sealed class ReturnRepository(IServiceScopeFactory scopeFactory) : Repo
             var unitsByItem = await db.RentalOrderItems
                 .Where(item => item.OrderId == orderId)
                 .ToDictionaryAsync(item => item.Id, item => item.UnitId, cancellationToken);
-            if (!unitsByItem.Keys.ToHashSet().SetEquals(inspections.Select(inspection => inspection.OrderItemId)))
+            var orderItemIds = unitsByItem.Keys.Order().ToList();
+            var inspectedItemIds = inspections.Select(inspection => inspection.OrderItemId).Order().ToList();
+            if (!orderItemIds.SequenceEqual(inspectedItemIds))
             {
                 return false;
             }

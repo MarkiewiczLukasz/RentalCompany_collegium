@@ -1,4 +1,5 @@
 using Core.Authentication;
+using Core.Domain;
 using Data.Entities;
 using Data.Orders;
 
@@ -6,13 +7,12 @@ namespace Core.Orders;
 
 internal sealed class OrderService(IOrderRepository orders, IUserAccess userAccess) : IOrderService
 {
-    private const int MaxRentalDays = 30;
-    private const int MaxUnitsPerOrder = 10;
+    private const string NotEditableError = "Zmieniać można tylko własne zamówienie, które nie zostało jeszcze opłacone.";
 
     public async Task<int> GetAvailabilityAsync(int modelId, DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireUserAsync(cancellationToken);
-        ValidatePeriod(startDate, endDate);
+        RentalDraft.EnsureValidPeriod(new RentalPeriod(startDate, endDate), BusinessDate.Today);
         return await orders.CountAvailableUnitsAsync(modelId, startDate, endDate, cancellationToken);
     }
 
@@ -20,34 +20,73 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         CancellationToken cancellationToken = default)
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
-        ValidatePeriod(startDate, endDate);
-        ValidateLines(lines);
+        var draft = new RentalDraft(new RentalPeriod(startDate, endDate), BusinessDate.Today);
+        foreach (var line in lines)
+        {
+            draft.AddLine(line.ModelId, line.Quantity);
+        }
 
+        var confirmedLines = draft.Confirm();
         var customerId = await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
-        var orderLines = lines.Select(line => (line.ModelId, line.Quantity)).ToList();
-        if (!await orders.CreateOrderAsync(customerId, startDate, endDate, orderLines, cancellationToken))
+        var orderLines = confirmedLines.Select(line => (line.ModelId, line.Quantity)).ToList();
+        if (!await DataErrors.TranslateAsync(() => orders.CreateOrderAsync(customerId, startDate, endDate, orderLines, cancellationToken)))
         {
             throw new BusinessRuleException("Brak wystarczającej liczby wolnych egzemplarzy w wybranym terminie.");
         }
     }
 
-    public async Task<IReadOnlyList<OrderDto>> GetMyOrdersAsync(CancellationToken cancellationToken = default)
+    public async Task AddItemAsync(int orderId, int modelId, CancellationToken cancellationToken = default)
+    {
+        var order = await RequireEditableOrderAsync(orderId, cancellationToken);
+        if (order.Items.Count >= RentalDraft.MaxUnits)
+        {
+            throw new BusinessRuleException($"Jedno zamówienie może mieć najwyżej {RentalDraft.MaxUnits} sztuk sprzętu.");
+        }
+
+        if (!await DataErrors.TranslateAsync(() => orders.AddItemAsync(orderId, modelId, cancellationToken)))
+        {
+            throw new BusinessRuleException("Brak wolnego egzemplarza tego modelu w terminie zamówienia.");
+        }
+    }
+
+    public async Task RemoveItemAsync(int orderId, int itemId, CancellationToken cancellationToken = default)
+    {
+        var order = await RequireEditableOrderAsync(orderId, cancellationToken);
+        if (order.Items.All(item => item.Id != itemId))
+        {
+            throw new BusinessRuleException("Nie ma takiej pozycji w zamówieniu.");
+        }
+
+        if (order.Items.Count == 1)
+        {
+            throw new BusinessRuleException("Zamówienie musi mieć co najmniej jedną pozycję. Anuluj je zamiast usuwać ostatnią.");
+        }
+
+        if (!await DataErrors.TranslateAsync(() => orders.RemoveItemAsync(orderId, itemId, cancellationToken)))
+        {
+            throw new BusinessRuleException(NotEditableError);
+        }
+    }
+
+    public async Task<IReadOnlyList<OrderDto>> GetMyOrdersAsync(int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
     {
         var user = await userAccess.RequireUserAsync(cancellationToken);
+        var (skip, take) = Guard.Page(page, pageSize);
         var customerId = await orders.GetCustomerIdAsync(user.Id, cancellationToken);
         if (customerId is null)
         {
             return [];
         }
 
-        var list = await orders.GetOrdersAsync(customerId, cancellationToken);
+        var list = await orders.GetOrdersAsync(customerId, skip, take, cancellationToken);
         return list.Select(ToDto).ToList();
     }
 
-    public async Task<IReadOnlyList<OrderDto>> GetAllOrdersAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<OrderDto>> GetAllOrdersAsync(int page = 1, int pageSize = 50, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
-        var list = await orders.GetOrdersAsync(null, cancellationToken);
+        var (skip, take) = Guard.Page(page, pageSize);
+        var list = await orders.GetOrdersAsync(null, skip, take, cancellationToken);
         return list.Select(ToDto).ToList();
     }
 
@@ -57,59 +96,32 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         int? customerId = user.Roles.Contains(AppRoles.Admin)
             ? null
             : await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
-        if (!await orders.CancelOrderAsync(orderId, customerId, cancellationToken))
+        if (!await DataErrors.TranslateAsync(() => orders.CancelOrderAsync(orderId, customerId, cancellationToken)))
         {
             throw new BusinessRuleException("Można anulować tylko własne zamówienie, które nie zostało jeszcze opłacone.");
         }
     }
 
-    private static void ValidatePeriod(DateOnly startDate, DateOnly endDate)
+    private async Task<RentalOrder> RequireEditableOrderAsync(int orderId, CancellationToken cancellationToken)
     {
-        if (startDate < BusinessDate.Today)
+        var user = await userAccess.RequireUserAsync(cancellationToken);
+        var customerId = await orders.RequireCustomerIdAsync(user.Id, cancellationToken);
+        var order = await orders.RequireOwnOrderAsync(orderId, customerId, cancellationToken);
+        if (order.Status != RentalOrderStatus.Pending)
         {
-            throw new BusinessRuleException("Wypożyczenie nie może zaczynać się w przeszłości.");
+            throw new BusinessRuleException(NotEditableError);
         }
 
-        if (endDate < startDate)
-        {
-            throw new BusinessRuleException("Data końca nie może być wcześniejsza niż data początku.");
-        }
-
-        if (RentalPricing.RentalDays(startDate, endDate) > MaxRentalDays)
-        {
-            throw new BusinessRuleException($"Wypożyczenie może trwać najwyżej {MaxRentalDays} dni.");
-        }
-    }
-
-    private static void ValidateLines(IReadOnlyList<OrderLineDto> lines)
-    {
-        if (lines.Count == 0)
-        {
-            throw new BusinessRuleException("Wybierz co najmniej jeden sprzęt.");
-        }
-
-        if (lines.Any(line => line.Quantity < 1))
-        {
-            throw new BusinessRuleException("Ilość sprzętu musi być większa od 0.");
-        }
-
-        if (lines.Sum(line => line.Quantity) > MaxUnitsPerOrder)
-        {
-            throw new BusinessRuleException($"Jedno zamówienie może mieć najwyżej {MaxUnitsPerOrder} sztuk sprzętu.");
-        }
-
-        if (lines.Select(line => line.ModelId).Distinct().Count() != lines.Count)
-        {
-            throw new BusinessRuleException("Każdy model może wystąpić w zamówieniu tylko raz.");
-        }
+        return order;
     }
 
     private static OrderDto ToDto(RentalOrder order)
     {
         var items = order.Items.Select(item => new OrderItemDto(item.Id, item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
+        var charges = OrderCharges.Calculate(order);
         var customerName = $"{order.Customer.FirstName} {order.Customer.LastName}";
         return new OrderDto(order.Id, order.StartDate, order.EndDate, ToStatus(order.Status), order.CreatedAt,
-            customerName, items, RentalPricing.TotalPrice(order));
+            customerName, items, charges, charges.Sum(charge => charge.Amount));
     }
 
     private static OrderStatus ToStatus(RentalOrderStatus status) => status switch

@@ -41,11 +41,35 @@ internal sealed class FakeOrderRepository : IOrderRepository
         return Task.FromResult(Result);
     }
 
+    public int? AddedModelId { get; private set; }
+
+    public int? RemovedItemId { get; private set; }
+
+    public Task<bool> AddItemAsync(int orderId, int modelId, CancellationToken cancellationToken = default)
+    {
+        AddedModelId = modelId;
+        return Task.FromResult(Result);
+    }
+
+    public Task<bool> RemoveItemAsync(int orderId, int itemId, CancellationToken cancellationToken = default)
+    {
+        RemovedItemId = itemId;
+        return Task.FromResult(Result);
+    }
+
     public Task<RentalOrder?> GetOrderAsync(int orderId, CancellationToken cancellationToken = default)
         => Task.FromResult(Order);
 
-    public Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyList<RentalOrder>>(Orders);
+    public int RequestedSkip { get; private set; }
+
+    public int RequestedTake { get; private set; }
+
+    public Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, int skip, int take, CancellationToken cancellationToken = default)
+    {
+        RequestedSkip = skip;
+        RequestedTake = take;
+        return Task.FromResult<IReadOnlyList<RentalOrder>>(Orders);
+    }
 
     public Task<bool> CancelOrderAsync(int orderId, int? customerId, CancellationToken cancellationToken = default)
     {

@@ -17,7 +17,7 @@ internal sealed class MaintenanceService(IMaintenanceRepository maintenance, IUs
     {
         await userAccess.RequireAdminAsync(cancellationToken);
         var cleanDescription = Guard.RequiredText(description, 500, "Opis naprawy musi mieć od 1 do 500 znaków.");
-        if (!await maintenance.StartAsync(unitId, cleanDescription, cancellationToken))
+        if (!await DataErrors.TranslateAsync(() => maintenance.StartAsync(unitId, cleanDescription, cancellationToken)))
         {
             throw new BusinessRuleException("Egzemplarz nie istnieje, jest zarchiwizowany albo już jest w naprawie.");
         }
@@ -26,7 +26,7 @@ internal sealed class MaintenanceService(IMaintenanceRepository maintenance, IUs
     public async Task FinishAsync(int recordId, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
-        if (!await maintenance.FinishAsync(recordId, cancellationToken))
+        if (!await DataErrors.TranslateAsync(() => maintenance.FinishAsync(recordId, cancellationToken)))
         {
             throw new BusinessRuleException("Ta naprawa nie istnieje albo została już zakończona.");
         }

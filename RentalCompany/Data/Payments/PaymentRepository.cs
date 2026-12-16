@@ -12,10 +12,19 @@ internal sealed class PaymentRepository(IServiceScopeFactory scopeFactory) : Rep
         {
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             var pendingOrder = db.RentalOrders.Where(order => order.Id == orderId && order.Status == RentalOrderStatus.Pending);
-            var orderIsPending = approved
-                ? await pendingOrder.ExecuteUpdateAsync(setters => setters.SetProperty(order => order.Status, RentalOrderStatus.Active), cancellationToken) > 0
-                : await pendingOrder.AnyAsync(cancellationToken);
-            if (!orderIsPending)
+            bool orderWasPending;
+            if (approved)
+            {
+                var updated = await pendingOrder.ExecuteUpdateAsync(
+                    setters => setters.SetProperty(order => order.Status, RentalOrderStatus.Active), cancellationToken);
+                orderWasPending = updated > 0;
+            }
+            else
+            {
+                orderWasPending = await pendingOrder.AnyAsync(cancellationToken);
+            }
+
+            if (!orderWasPending)
             {
                 return false;
             }

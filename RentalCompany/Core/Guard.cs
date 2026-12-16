@@ -29,6 +29,16 @@ internal static class Guard
         return value.Trim();
     }
 
+    public static (int Skip, int Take) Page(int page, int pageSize)
+    {
+        if (page < 1 || pageSize is < 1 or > 100)
+        {
+            throw new BusinessRuleException("Numer strony musi być większy od 0, a rozmiar strony wynosić od 1 do 100.");
+        }
+
+        return ((page - 1) * pageSize, pageSize);
+    }
+
     public static void Money(decimal value, decimal minimum, string message)
     {
         if (value < minimum || value > MaxMoney || decimal.Round(value, 2) != value)

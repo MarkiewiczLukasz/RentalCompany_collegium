@@ -3,6 +3,7 @@ using Data.Catalog;
 using Data.Maintenance;
 using Data.Orders;
 using Data.Payments;
+using Data.Reports;
 using Data.Returns;
 using Data.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -44,6 +45,7 @@ public static class DependencyInjection
         services.AddSingleton<IPaymentRepository, PaymentRepository>();
         services.AddSingleton<IReturnRepository, ReturnRepository>();
         services.AddSingleton<IMaintenanceRepository, MaintenanceRepository>();
+        services.AddSingleton<IReportRepository, ReportRepository>();
         services.AddHostedService<DatabaseInitializer>();
         return services;
     }
