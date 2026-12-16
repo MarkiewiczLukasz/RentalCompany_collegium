@@ -106,6 +106,11 @@ internal sealed class IdentityGateway(IServiceScopeFactory scopeFactory) : IIden
             return RegistrationStatus.WeakPassword;
         }
 
+        if (created.Errors.Any(error => error.Code is "InvalidEmail" or "InvalidUserName"))
+        {
+            return RegistrationStatus.InvalidEmail;
+        }
+
         if (!created.Succeeded || !(await users.AddToRoleAsync(user, IdentityRoles.User)).Succeeded)
         {
             throw new InvalidOperationException("Nie udało się utworzyć konta.");

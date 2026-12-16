@@ -8,6 +8,7 @@ namespace Core.Authentication;
 internal sealed class AccountService(IIdentityGateway identity, IOptions<SessionOptions> options) : IAccountService
 {
     private const string LoginError = "Nie udało się zalogować. Sprawdź dane lub spróbuj ponownie za kilka minut.";
+    private const string EmailError = "Podaj poprawny adres e-mail.";
     private const string PasswordError = "Hasło musi mieć co najmniej 12 znaków, w tym wielką i małą literę, cyfrę i znak specjalny.";
 
     public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
@@ -33,35 +34,28 @@ internal sealed class AccountService(IIdentityGateway identity, IOptions<Session
     public async Task RegisterAsync(string email, string password, string firstName, string lastName,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(email) || email.Trim().Length > 254 || !MailAddress.TryCreate(email.Trim(), out _))
+        var cleanEmail = Guard.RequiredText(email, 254, EmailError);
+        if (!MailAddress.TryCreate(cleanEmail, out _))
         {
-            throw new BusinessRuleException("Podaj poprawny adres e-mail.");
+            throw new BusinessRuleException(EmailError);
         }
 
-        if (string.IsNullOrWhiteSpace(firstName) || firstName.Trim().Length > 100)
-        {
-            throw new BusinessRuleException("Imię musi mieć od 1 do 100 znaków.");
-        }
-
-        if (string.IsNullOrWhiteSpace(lastName) || lastName.Trim().Length > 100)
-        {
-            throw new BusinessRuleException("Nazwisko musi mieć od 1 do 100 znaków.");
-        }
-
+        var cleanFirstName = Guard.RequiredText(firstName, 100, "Imię musi mieć od 1 do 100 znaków.");
+        var cleanLastName = Guard.RequiredText(lastName, 100, "Nazwisko musi mieć od 1 do 100 znaków.");
         if (string.IsNullOrEmpty(password) || password.Length > 1024)
         {
             throw new BusinessRuleException(PasswordError);
         }
 
-        var status = await identity.RegisterAsync(email.Trim(), password, firstName.Trim(), lastName.Trim(), cancellationToken);
-        if (status == RegistrationStatus.EmailTaken)
+        var status = await identity.RegisterAsync(cleanEmail, password, cleanFirstName, cleanLastName, cancellationToken);
+        switch (status)
         {
-            throw new BusinessRuleException("Konto z tym adresem e-mail już istnieje.");
-        }
-
-        if (status == RegistrationStatus.WeakPassword)
-        {
-            throw new BusinessRuleException(PasswordError);
+            case RegistrationStatus.EmailTaken:
+                throw new BusinessRuleException("Konto z tym adresem e-mail już istnieje.");
+            case RegistrationStatus.WeakPassword:
+                throw new BusinessRuleException(PasswordError);
+            case RegistrationStatus.InvalidEmail:
+                throw new BusinessRuleException(EmailError);
         }
     }
 }

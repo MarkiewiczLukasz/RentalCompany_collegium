@@ -15,12 +15,8 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
     public async Task AddCategoryAsync(string name, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 100)
-        {
-            throw new BusinessRuleException("Nazwa kategorii musi mieć od 1 do 100 znaków.");
-        }
-
-        if (!await catalog.AddCategoryAsync(name.Trim(), cancellationToken))
+        var cleanName = Guard.RequiredText(name, 100, "Nazwa kategorii musi mieć od 1 do 100 znaków.");
+        if (!await catalog.AddCategoryAsync(cleanName, cancellationToken))
         {
             throw new BusinessRuleException("Kategoria o tej nazwie już istnieje.");
         }
@@ -46,28 +42,12 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
-        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 150)
-        {
-            throw new BusinessRuleException("Nazwa modelu musi mieć od 1 do 150 znaków.");
-        }
+        var cleanName = Guard.RequiredText(name, 150, "Nazwa modelu musi mieć od 1 do 150 znaków.");
+        var cleanManufacturer = Guard.RequiredText(manufacturer, 100, "Nazwa producenta musi mieć od 1 do 100 znaków.");
+        var cleanDescription = Guard.OptionalText(description, 2000, "Opis może mieć najwyżej 2000 znaków.");
+        Guard.Money(dailyRate, 0.01m, "Cena za dzień musi wynosić od 0,01 do 100 000 zł i mieć najwyżej 2 miejsca po przecinku.");
 
-        if (string.IsNullOrWhiteSpace(manufacturer) || manufacturer.Trim().Length > 100)
-        {
-            throw new BusinessRuleException("Nazwa producenta musi mieć od 1 do 100 znaków.");
-        }
-
-        if (dailyRate <= 0 || dailyRate > 100_000m)
-        {
-            throw new BusinessRuleException("Cena za dzień musi wynosić od 0,01 do 100 000 zł.");
-        }
-
-        if (decimal.Round(dailyRate, 2) != dailyRate)
-        {
-            throw new BusinessRuleException("Cena może mieć najwyżej 2 miejsca po przecinku.");
-        }
-
-        var cleanDescription = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
-        if (!await catalog.AddModelAsync(name.Trim(), manufacturer.Trim(), dailyRate, cleanDescription, categoryId, cancellationToken))
+        if (!await catalog.AddModelAsync(cleanName, cleanManufacturer, dailyRate, cleanDescription, categoryId, cancellationToken))
         {
             throw new BusinessRuleException("Wybrana kategoria nie istnieje.");
         }
@@ -92,7 +72,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
     public async Task AddUnitAsync(int modelId, DateOnly purchaseDate, CancellationToken cancellationToken = default)
     {
         await userAccess.RequireAdminAsync(cancellationToken);
-        if (purchaseDate > DateOnly.FromDateTime(DateTime.Today))
+        if (purchaseDate > BusinessDate.Today)
         {
             throw new BusinessRuleException("Data zakupu nie może być z przyszłości.");
         }
@@ -108,7 +88,7 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         await userAccess.RequireAdminAsync(cancellationToken);
         if (!await catalog.ArchiveUnitAsync(unitId, cancellationToken))
         {
-            throw new BusinessRuleException("Egzemplarz nie istnieje.");
+            throw new BusinessRuleException("Egzemplarz nie istnieje, jest wypożyczony albo ma zaplanowane wypożyczenia.");
         }
     }
 }
