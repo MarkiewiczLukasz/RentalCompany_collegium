@@ -1,7 +1,7 @@
 using Data.Entities;
 using Data.Orders;
 
-namespace Tests.Orders;
+namespace Tests.Fakes;
 
 internal sealed class FakeOrderRepository : IOrderRepository
 {
@@ -10,6 +10,8 @@ internal sealed class FakeOrderRepository : IOrderRepository
     public bool Result { get; set; } = true;
 
     public List<RentalOrder> Orders { get; } = [];
+
+    public RentalOrder? Order { get; set; }
 
     public bool OrderCreated { get; private set; }
 
@@ -38,6 +40,9 @@ internal sealed class FakeOrderRepository : IOrderRepository
         CreatedLines = lines;
         return Task.FromResult(Result);
     }
+
+    public Task<RentalOrder?> GetOrderAsync(int orderId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Order);
 
     public Task<IReadOnlyList<RentalOrder>> GetOrdersAsync(int? customerId, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<RentalOrder>>(Orders);

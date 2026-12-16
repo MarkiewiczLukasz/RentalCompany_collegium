@@ -53,6 +53,16 @@ public sealed class AccountServiceTests
     }
 
     [Fact]
+    public async Task Register_WhenIdentityRejectsEmail_Throws()
+    {
+        gateway.RegistrationResult = RegistrationStatus.InvalidEmail;
+
+        var error = await Assert.ThrowsAsync<BusinessRuleException>(() => CreateService().RegisterAsync("anna@test.pl", ValidPassword, "Anna", "Nowak"));
+
+        Assert.Equal("Podaj poprawny adres e-mail.", error.Message);
+    }
+
+    [Fact]
     public async Task Register_WhenPasswordTooWeak_Throws()
     {
         gateway.RegistrationResult = RegistrationStatus.WeakPassword;
