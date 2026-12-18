@@ -3,9 +3,9 @@
 @{
     ViewData["Title"] = "Logowanie";
 }
-<p class="eyebrow">SPRZĘT NA TWOICH ZASADACH</p>
+<p class="eyebrow">LOGOWANIE</p>
 <h1>Witaj ponownie</h1>
-<p class="muted">Zaloguj się, aby przejść do wypożyczalni.</p>
+<p class="muted">Wpisz dane konta w wypożyczalni.</p>
 
 <form method="post" asp-page="/Account/Login" class="login-form">
     <input type="hidden" asp-for="ReturnUrl" />
@@ -23,4 +23,4 @@
     <label class="checkbox"><input asp-for="RememberMe" /> Zapamiętaj mnie na tym urządzeniu</label>
     <button class="button primary" type="submit">Zaloguj się <span aria-hidden="true">→</span></button>
 </form>
-<p class="account-note">Dostęp do aplikacji wymaga konta utworzonego przez administratora.</p>
+<p class="account-note">Potrzebujesz konta? Poproś administratora wypożyczalni o dostęp.</p>

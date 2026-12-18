@@ -1,0 +1,6 @@
+.banner { border-radius:22px; background:#103f36; color:white; position:relative; isolation:isolate; overflow:hidden; padding:clamp(1.3rem,3vw,2.1rem); }
+svg { position:absolute; right:0; top:0; height:100%; width:50%; z-index:-1; stroke:#a8e7ae; stroke-width:1; fill:none; opacity:.5; mask-image:linear-gradient(to right,transparent,#000 70%); }
+.section { font-size:.73rem; font-weight:700; letter-spacing:.16em; color:#c7fd99; text-transform:uppercase; }
+h1 { margin:.45rem 0; font-size:clamp(1.75rem,4vw,2.65rem); }
+p { max-width:64%; color:#e0ede7; margin:0; font-size:1rem; line-height:1.5; }
+@media(max-width:750px){p { max-width:100%; font-size:.9rem; } svg { opacity:.15; } }

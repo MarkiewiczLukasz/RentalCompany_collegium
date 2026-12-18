@@ -1,0 +1,429 @@
+@layout RentalLayout
+@page "/admin/sprzet"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@using Core
+@using Core.Catalog
+@using System.Globalization
+@inject ICatalogService Service
+@using Core.Orders
+@using Core.Maintenance
+@inject IMaintenanceService Repairs
+@inject IOrderService Orders
+@implements IDisposable
+
+<PageTitle>Sprzęt — Wypożyczalnia</PageTitle>
+<RentalBanner Title="Zarządzaj sprzętem" Section="Panel administratora" Subtitle="Dodaj model do katalogu, a następnie zarejestruj każdą sztukę sprzętu osobno." />
+@if (expired)
+{
+    <p class="message error" role="alert">Brak dostępu. Sprawdź, czy sesja jest nadal aktywna. <a href="/Account/Login" data-enhance-nav="false">Zaloguj się</a></p>
+}
+else
+{
+    <div role="status">
+        @if (busy) { <p>Aktualizowanie katalogu…</p> }
+        else if (notice != null) { <p class="message">@notice</p> }
+    </div>
+    @if (error != null) { <p class="message error" role="alert">@error</p> }
+    <fieldset disabled="@busy">
+        <div class="tools">
+            <button class="button primary" @onclick="() => Open(Form.Model)">Dodaj model</button>
+            <button class="button secondary" @onclick="() => Open(Form.Category)">Dodaj kategorię</button>
+            <button class="button secondary" @onclick="RefreshAsync">Odśwież</button>
+        </div>
+        @if (form == Form.Category)
+        {
+            <form class="editor" @onsubmit="AddCategoryAsync" @onsubmit:preventDefault>
+                <label>Nazwa kategorii<input required maxlength="100" @bind="categoryName" /></label>
+                <button class="button primary">Zapisz kategorię</button>
+                <button type="button" class="button secondary" @onclick="Close">Zamknij</button>
+            </form>
+        }
+        else if (form is Form.Model or Form.EditModel)
+        {
+            <form class="editor" @onsubmit="SaveModelAsync" @onsubmit:preventDefault>
+                <label>Producent<input required maxlength="100" @bind="manufacturer" /></label>
+                <label>Model<input required maxlength="150" @bind="modelName" /></label>
+                <label>Kategoria
+                    <select required @bind="categoryId">
+                        <option value="">Wybierz kategorię</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>Stawka za dzień (zł)<input type="number" step="0.01" required @bind="rate" /></label>
+                <label class="wide">Opis (opcjonalnie)<textarea rows="2" @bind="description"></textarea></label>
+                <div class="tools wide">
+                    <button class="button primary">@(form == Form.EditModel ? "Zapisz zmiany modelu" : "Zapisz model")</button>
+                    <button type="button" class="button secondary" @onclick="Close">Zamknij</button>
+                </div>
+            </form>
+        }
+        @if (ready)
+        {
+            <details class="repairs">
+                <summary>Otwarte naprawy (@repairs.Count)</summary>
+                @if (repairs.Count == 0) { <p>Brak otwartych napraw.</p> }
+                @foreach (var entry in repairs)
+                {
+                    <div class="repair" @key="entry.Id">
+                        <strong>@entry.ModelName · nr @entry.UnitId</strong>
+                        <small>W serwisie od @entry.StartDate.ToString("dd.MM.yyyy")</small>
+                        <p>@entry.Description</p>
+                        @foreach (var order in Conflicts(entry.UnitId))
+                        {
+                            <p class="conflict">Kolizja z zamówieniem nr @order.Id · @Period(order)</p>
+                        }
+                        @if (form == Form.Finish && unitId == entry.UnitId)
+                        {
+                            <p>Potwierdzasz zakończenie naprawy egzemplarza nr @entry.UnitId?</p>
+                            <button class="button secondary" @onclick="Close">Wróć</button>
+                            <button class="button primary" @onclick="() => FinishAsync(entry)">Potwierdź zakończenie</button>
+                        }
+                        else
+                        {
+                            <button class="button secondary" @onclick="() => Open(Form.Finish, entry.UnitId)">Zakończ naprawę</button>
+                        }
+                    </div>
+                }
+            </details>
+            <div class="split">
+                <section>
+                    <h2 class="count">Modele <span>@Matching.Count()</span></h2>
+                    <label>Znajdź model<input type="search" placeholder="Nazwa lub producent" @bind="query" @bind:event="oninput" /></label>
+                    <label class="toggle"><input type="checkbox" @bind="includeArchived" /> Pokaż też modele archiwalne</label>
+                    @if (!Matching.Any()) { <p>Brak modeli do wyświetlenia.</p> }
+                    @foreach (var model in Matching)
+                    {
+                        <button class="model" @key="model.Id" aria-pressed="@(selected?.Id == model.Id ? "true" : "false")"
+                                @onclick="() => SelectAsync(model)">
+                            <div class="thumb"><EquipmentArt Category="@model.CategoryName" Model="@model.Name" /></div>
+                            <strong>@model.Name</strong>
+                            <small>@model.Manufacturer · @model.CategoryName @(model.IsArchived ? "· Archiwum" : "")</small>
+                        </button>
+                    }
+                </section>
+                <section>
+                    @if (selected is not { } current)
+                    {
+                        <h2>Egzemplarze</h2>
+                        <p>Wybierz model z listy, aby zobaczyć jego egzemplarze.</p>
+                    }
+                    else
+                    {
+                        <div class="product"><EquipmentArt Category="@current.CategoryName" Model="@current.Name" /></div>
+                        <small>@current.Manufacturer · @current.CategoryName</small>
+                        <h2>@current.Name</h2>
+                        <p>@current.DailyRate.ToString("C2", Polish) za dzień</p>
+                        @if (!current.IsArchived)
+                        {
+                            <div class="tools">
+                                <button class="button primary" @onclick="() => Open(Form.Unit)">Dodaj egzemplarz</button>
+                                <button class="button secondary" @onclick="() => Open(Form.EditModel)">Edytuj model</button>
+                                <button class="link" @onclick="() => Open(Form.DeleteModel)">Usuń model</button>
+                                <button class="link" @onclick="() => Open(Form.ArchiveModel)">Archiwizuj model</button>
+                            </div>
+                        }
+                        else { <p class="message">Model archiwalny</p> }
+                        @if (form is Form.Unit or Form.EditUnit)
+                        {
+                            <form class="editor" @onsubmit="SaveUnitAsync" @onsubmit:preventDefault>
+                                <label>Data zakupu<input type="date" required @bind="purchaseDate" /></label>
+                                <button class="button primary">@(form == Form.EditUnit ? "Zapisz datę zakupu" : "Zapisz egzemplarz")</button>
+                                <button type="button" class="button secondary" @onclick="Close">Zamknij</button>
+                            </form>
+                        }
+                        @if (form == Form.Repair && unitId is int target)
+                        {
+                            <form class="editor" @onsubmit="StartAsync" @onsubmit:preventDefault>
+                                <strong class="wide">Nowa naprawa · egzemplarz nr @target</strong>
+                                @foreach (var order in Conflicts(target))
+                                {
+                                    <div class="wide conflict">Kolizja z zamówieniem nr @order.Id · @Period(order). Sprawdź termin przed oddaniem do serwisu.</div>
+                                }
+                                <label class="wide">Opis naprawy<textarea required maxlength="500" @bind="work"></textarea></label>
+                                <button class="button primary">Rozpocznij naprawę</button>
+                                <button type="button" class="button secondary" @onclick="Close">Zamknij</button>
+                            </form>
+                        }
+                        @if (form is Form.DeleteModel or Form.DeleteUnit)
+                        {
+                            <div class="warning" role="group" aria-label="Usuwanie">
+                                <strong>Usunąć @current.Name @(unitId.HasValue ? $"· egzemplarz nr {unitId}" : "· cały model")?</strong>
+                                <p>Tej operacji nie można cofnąć. Dla sprzętu z historią wybierz archiwizację.</p>
+                                <div class="tools">
+                                    <button class="button secondary" @onclick="Close">Wróć</button>
+                                    <button class="button danger" @onclick="DeleteAsync">Usuń trwale</button>
+                                </div>
+                            </div>
+                        }
+                        @if (form is Form.ArchiveModel or Form.ArchiveUnit)
+                        {
+                            <div class="warning" role="group" aria-label="Archiwizacja">
+                                <strong>Czy przenieść do archiwum @current.Name @(unitId.HasValue ? $"· egzemplarz nr {unitId}" : "· cały model")?</strong>
+                                <p>Sprzęt zniknie z dostępnej oferty. Zanim potwierdzisz, sprawdź rezerwacje. W tym panelu nie można cofnąć tej operacji.</p>
+                                <div class="tools">
+                                    <button class="button secondary" @onclick="Close">Wróć</button>
+                                    <button class="button danger" @onclick="ArchiveAsync">Potwierdź archiwizację</button>
+                                </div>
+                            </div>
+                        }
+                        <h3>Egzemplarze (@units.Count)</h3>
+                        @if (units.Count == 0) { <p>Brak egzemplarzy tego modelu.</p> }
+                        @foreach (var unit in units)
+                        {
+                            <div class="unit" @key="unit.Id">
+                                <div><strong>Egzemplarz nr @unit.Id</strong><small>Zakup: @unit.PurchaseDate.ToString("dd.MM.yyyy")</small></div>
+                                @if (unit.IsArchived) { <small>Archiwum</small> }
+                                else if (!current.IsArchived)
+                                {
+                                    <div class="tools">
+                                        <button class="button secondary" @onclick="() => Open(Form.EditUnit, unit.Id)">Edytuj datę</button>
+                                        @if (repairs.Any(r => r.UnitId == unit.Id))
+                                        {
+                                            <strong>W serwisie</strong>
+                                        }
+                                        else
+                                        {
+                                            <button class="button secondary" @onclick="() => Open(Form.Repair, unit.Id)">Zleć naprawę</button>
+                                        }
+                                        <button class="link" @onclick="() => Open(Form.ArchiveUnit, unit.Id)">Archiwizuj egzemplarz</button>
+                                        <button class="link" @onclick="() => Open(Form.DeleteUnit, unit.Id)">Usuń egzemplarz</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+                </section>
+            </div>
+        }
+    </fieldset>
+}
+
+@code {
+    private Task<IReadOnlyList<EquipmentModelDto>> ReadModelsAsync(CancellationToken token) =>
+        RentalPages.ReadAsync<EquipmentModelDto>((page, size, ct) =>
+            Service.GetModelsAsync(includeArchived: true, page: page, pageSize: size, cancellationToken: ct), token);
+
+    private enum Form { None, Category, Model, Unit, ArchiveUnit, ArchiveModel, EditModel, EditUnit, DeleteModel, DeleteUnit, Repair, Finish }
+    private IReadOnlyList<MaintenanceDto> repairs = [];
+    private IReadOnlyList<OrderDto> bookings = [];
+    private string work = "";
+    private IEnumerable<OrderDto> Conflicts(int id) => bookings.Where(o =>
+        o.Status is OrderStatus.Pending or OrderStatus.Active && o.EndDate >= DateOnly.FromDateTime(DateTime.Today)
+        && o.Items.Any(i => i.UnitId == id));
+    private static string Period(OrderDto order) => $"{order.StartDate:dd.MM.yyyy} – {order.EndDate:dd.MM.yyyy}";
+
+    private async Task RefreshServiceAsync(CancellationToken token)
+    {
+        repairs = await Repairs.GetOpenAsync(token);
+        bookings = await RentalPages.ReadAsync<OrderDto>((page, size, ct) => Orders.GetAllOrdersAsync(page, size, ct), token);
+    }
+
+    private Task StartAsync() => ExecuteAsync(async token =>
+    {
+        if (unitId is not int id) return;
+        await Repairs.StartAsync(id, work, token);
+        notice = $"Rozpoczęto naprawę egzemplarza nr {id}.";
+        await RefreshServiceAsync(token);
+    }, Form.Repair);
+
+    private Task FinishAsync(MaintenanceDto entry) => ExecuteAsync(async token =>
+    {
+        if (entry.UnitId != unitId) return;
+        await Repairs.FinishAsync(entry.Id, token);
+        notice = $"Zakończono naprawę egzemplarza nr {entry.UnitId}.";
+        await RefreshServiceAsync(token);
+    }, Form.Finish);
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<CategoryDto> categories = [];
+    private IReadOnlyList<EquipmentModelDto> models = [];
+    private IReadOnlyList<EquipmentUnitDto> units = [];
+    private EquipmentModelDto? selected;
+    private Form form;
+    private string? notice, error;
+    private bool ready, expired, busy, includeArchived;
+    private string categoryName = "", manufacturer = "", modelName = "", description = "", query = "";
+    private int? categoryId, unitId;
+    private decimal? rate;
+    private DateOnly? purchaseDate;
+    private IEnumerable<EquipmentModelDto> Matching => models.Where(m =>
+        (includeArchived || !m.IsArchived) &&
+        (m.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ||
+         m.Manufacturer.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+
+    private void Close() => Open(Form.None);
+    private void Open(Form next, int? id = null)
+    {
+        if (busy) return;
+        if (next is Form.EditModel or Form.Model)
+        {
+            var current = next == Form.EditModel ? selected : null;
+            manufacturer = current?.Manufacturer ?? "";
+            modelName = current?.Name ?? "";
+            categoryId = current?.CategoryId;
+            rate = current?.DailyRate;
+            description = current?.Description ?? "";
+        }
+        purchaseDate = next == Form.EditUnit ? units.First(u => u.Id == id).PurchaseDate : null;
+        work = "";
+        form = next;
+        unitId = id;
+        error = notice = null;
+    }
+
+    private Task RefreshAsync() => ExecuteAsync(async token =>
+    {
+        var list = await Service.GetCategoriesAsync(token);
+        var all = await ReadModelsAsync(token);
+        await RefreshServiceAsync(token);
+        categories = list;
+        models = all;
+        ready = true;
+        await LoadUnitsAsync(all.FirstOrDefault(m => m.Id == selected?.Id), token);
+    });
+
+    private Task SelectAsync(EquipmentModelDto model) =>
+        ExecuteAsync(token => LoadUnitsAsync(model, token));
+
+    private async Task LoadUnitsAsync(EquipmentModelDto? model, CancellationToken token)
+    {
+        selected = null;
+        units = [];
+        if (model == null) return;
+        units = await Service.GetUnitsAsync(model.Id, token);
+        selected = model;
+    }
+
+    private Task AddCategoryAsync() => ExecuteAsync(async token =>
+    {
+        await Service.AddCategoryAsync(categoryName, token);
+        notice = $"Dodano kategorię: {categoryName}.";
+        categoryName = "";
+        categories = await Service.GetCategoriesAsync(token);
+    }, Form.Category);
+
+    private Task SaveModelAsync()
+    {
+        if (form is not (Form.Model or Form.EditModel)) return Task.CompletedTask;
+        var id = form == Form.EditModel ? selected?.Id : null;
+        if (form == Form.EditModel && id == null) return Task.CompletedTask;
+        return ExecuteAsync(async token =>
+        {
+            if (categoryId == null || rate == null) throw new BusinessRuleException("Wybierz kategorię i wpisz stawkę.");
+            if (id.HasValue)
+            {
+                await Service.UpdateModelAsync(id.Value, modelName, manufacturer, rate.Value, description, categoryId.Value, token);
+                notice = $"Zaktualizowano model {modelName}.";
+            }
+            else
+            {
+                await Service.AddModelAsync(modelName, manufacturer, rate.Value, description, categoryId.Value, token);
+                notice = $"Dodano model: {modelName}. Wybierz go, aby dodać egzemplarz.";
+            }
+            query = "";
+            models = await ReadModelsAsync(token);
+            await LoadUnitsAsync(models.FirstOrDefault(m => m.Id == id), token);
+            if (id.HasValue) await RefreshServiceAsync(token);
+        }, form);
+    }
+
+    private Task SaveUnitAsync()
+    {
+        if (form is not (Form.Unit or Form.EditUnit) || selected is not { } model) return Task.CompletedTask;
+        var id = unitId;
+        if ((form == Form.EditUnit) != id.HasValue) return Task.CompletedTask;
+        return ExecuteAsync(async token =>
+        {
+            if (!purchaseDate.HasValue) throw new BusinessRuleException("Podaj datę zakupu.");
+            if (id.HasValue)
+            {
+                await Service.UpdateUnitAsync(id.Value, purchaseDate.Value, token);
+                notice = $"Zmieniono datę zakupu egzemplarza nr {id}.";
+            }
+            else
+            {
+                await Service.AddUnitAsync(model.Id, purchaseDate.Value, token);
+                notice = $"Dodano egzemplarz: {model.Name}.";
+            }
+            await LoadUnitsAsync(model, token);
+        }, form);
+    }
+
+    private Task DeleteAsync()
+    {
+        if (selected is not { } model || form is not (Form.DeleteUnit or Form.DeleteModel)) return Task.CompletedTask;
+        var id = unitId;
+        if ((form == Form.DeleteUnit) != id.HasValue) return Task.CompletedTask;
+        return ExecuteAsync(async token =>
+        {
+            if (id.HasValue)
+            {
+                await Service.DeleteUnitAsync(id.Value, token);
+                notice = $"Usunięto egzemplarz nr {id}.";
+                await LoadUnitsAsync(model, token);
+            }
+            else
+            {
+                await Service.DeleteModelAsync(model.Id, token);
+                notice = $"Usunięto model {model.Name}.";
+                selected = null;
+                models = await ReadModelsAsync(token);
+            }
+        }, form);
+    }
+
+    private Task ArchiveAsync()
+    {
+        if (selected == null || form is not (Form.ArchiveUnit or Form.ArchiveModel)) return Task.CompletedTask;
+        var model = selected;
+        var target = unitId;
+        return ExecuteAsync(async token =>
+        {
+            if (target.HasValue)
+            {
+                await Service.ArchiveUnitAsync(target.Value, token);
+                notice = $"Egzemplarz nr {target} jest w archiwum.";
+                await LoadUnitsAsync(model, token);
+            }
+            else
+            {
+                await Service.ArchiveModelAsync(model.Id, token);
+                notice = $"Model {model.Name} jest w archiwum.";
+                selected = null;
+                models = await ReadModelsAsync(token);
+            }
+        }, form);
+    }
+
+    private async Task ExecuteAsync(Func<CancellationToken,Task> action, Form expected = Form.None)
+    {
+        if (busy || (expected != Form.None && form != expected)) return;
+        busy = true;
+        notice = error = null;
+        var token = lifetime.Token;
+        try
+        {
+            await action(token);
+            form = Form.None;
+            unitId = null;
+        }
+        catch (BusinessRuleException ex) { error = ex.Message; }
+        catch (UnauthorizedAccessException) { expired = true; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            ready = false;
+            form = Form.None;
+            error = notice != null ? "Zapisano zmianę. Odśwież listę, aby zobaczyć aktualne dane."
+                : "Nie udało się potwierdzić wyniku operacji. Odśwież listę przed ponowieniem.";
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

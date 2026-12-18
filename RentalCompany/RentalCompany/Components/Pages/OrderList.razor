@@ -1,0 +1,210 @@
+@using Core
+@using Core.Orders
+@using System.Globalization
+@inject IOrderService Orders
+@inject Core.Payments.IPaymentService Payments
+@implements IDisposable
+
+<PageTitle>@Title — Wypożyczalnia</PageTitle>
+<RentalBanner Title="@Title" Section="@(ShowAll ? "Panel administratora" : "Strefa klienta")"
+              Subtitle="@(ShowAll ? "Przeglądaj terminy wypożyczeń i sprawdzaj, które egzemplarze są przypisane do klientów." : "Sprawdź terminy, koszty i sprzęt przypisany do każdego zamówienia.")" />
+@if (expired)
+{
+    <p class="message error" role="alert">Brak dostępu. Sprawdź, czy sesja jest nadal aktywna. <a href="/Account/Login" data-enhance-nav="false">Zaloguj się</a></p>
+}
+else
+{
+    <div class="statuses" aria-label="Filtry zamówień">
+        @foreach (var value in Enum.GetValues<OrderStatus>())
+        {
+            <button type="button" class="@value" aria-pressed="@(filter == value ? "true" : "false")" disabled="@busy"
+                    @onclick="() => Toggle(value)">
+                <span>@Label(value)</span>
+                <strong>@orders.Count(o => o.Status == value)</strong>
+            </button>
+        }
+    </div>
+    <div class="toolbar">
+        <label>Status
+            <select @bind="filter" @bind:after="Reset" disabled="@busy">
+                <option value="">Wszystkie (@orders.Count)</option>
+                @foreach (var value in Enum.GetValues<OrderStatus>())
+                {
+                    <option value="@value">@Label(value) (@orders.Count(o => o.Status == value))</option>
+                }
+            </select>
+        </label>
+        <button class="button secondary" disabled="@busy" @onclick="RefreshAsync">Odśwież</button>
+    </div>
+    <div role="status">
+        @if (busy) { <p>Aktualizowanie zamówień…</p> }
+        else if (notice != null) { <p class="message">@notice</p> }
+    </div>
+    @if (error != null) { <p class="message error" role="alert">@error</p> }
+    @if (!busy && error == null && !Visible.Any())
+    {
+        <div class="panel">
+            <h2>@(orders.Count == 0 ? "Nie ma jeszcze zamówień" : "Brak zamówień z wybranym statusem")</h2>
+            @if (filter.HasValue)
+            {
+                <button class="button secondary" @onclick="() => filter = null">Pokaż wszystkie</button>
+            }
+            else if (!ShowAll) { <p><a href="/katalog">Przejdź do katalogu sprzętu →</a></p> }
+        </div>
+    }
+    @foreach (var order in Visible)
+    {
+        <article @key="order.Id">
+            <header>
+                <h2>Zamówienie nr @order.Id</h2>
+                <span class="badge @order.Status">@Label(order.Status)</span>
+            </header>
+            @if (ShowAll) { <p>@order.CustomerName</p> }
+            <div class="overview">
+                <div>
+                    <strong>@string.Join(", ", order.Items.Select(i => i.ModelName))</strong>
+                    <div class="dates"><svg width="17" height="17" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2v6m10-6v6M3 11h18"/></svg>@order.StartDate.ToString("dd.MM.yyyy") – @order.EndDate.ToString("dd.MM.yyyy")</div>
+                </div>
+                <div class="price"><small>Wartość zamówienia</small>@Money(order.TotalPrice)</div>
+            </div>
+            <details>
+                <summary>Szczegóły sprzętu (@order.Items.Count)</summary>
+                @foreach (var item in order.Items)
+                {
+                    <div class="item"><span>@item.ModelName · egzemplarz nr @item.UnitId</span><span>@Money(item.DailyRate) / dzień</span></div>
+                }
+                <p>Liczba dni wynajmu • @(order.EndDate.DayNumber - order.StartDate.DayNumber + 1)</p>
+                @foreach (var charge in order.Charges.Where(c => c.Amount != 0))
+                {
+                    <div class="item-cost"><span>@charge.Name</span> <strong>@Money(charge.Amount)</strong></div>
+                }
+            </details>
+            @if (editing == order.Id)
+            {
+                <OrderActions Order="@order" IsReturn="@ShowAll" OnClose="Reset" OnSaved="AfterSaveAsync" OnBusy="v => busy = v" />
+            }
+            else if (ShowAll && order.Status == OrderStatus.Active)
+            {
+                <button class="button primary" disabled="@busy" @onclick="() => Edit(order.Id)">Przyjmij zwrot</button>
+            }
+            else if (!ShowAll && order.Status == OrderStatus.Pending)
+            {
+                @if (paymentId == order.Id)
+                {
+                    <div class="confirm" role="group" aria-label="Potwierdzenie płatności testowej">
+                        <p>Symulacja płatności za zamówienie nr @order.Id. Z konta nie zostaną pobrane pieniądze.</p>
+                        <button class="button secondary" disabled="@busy" @onclick="Reset">Wróć do zamówienia</button>
+                        <button class="button primary" disabled="@busy" @onclick="() => PayAsync(order.Id)">Potwierdź płatność testową</button>
+                    </div>
+                }
+                else if (confirm == order.Id)
+                {
+                    <div class="confirm" role="group" aria-label="Potwierdzenie anulowania">
+                        <p>Czy anulować zamówienie nr @order.Id ze wszystkimi pozycjami?</p>
+                        <button class="button secondary" disabled="@busy" @onclick="() => confirm = null">Zachowaj zamówienie</button>
+                        <button class="button danger" disabled="@busy" @onclick="() => CancelAsync(order.Id)">Tak, anuluj</button>
+                    </div>
+                }
+                else
+                {
+                    <button class="button primary" disabled="@busy" @onclick="() => { Reset(); paymentId = order.Id; }">Zapłać testowo</button>
+                    <button class="button secondary" disabled="@busy" @onclick="() => Edit(order.Id)">Edytuj sprzęt</button>
+                    <button class="cancel" disabled="@busy" @onclick="() => { Reset(); confirm = order.Id; }">Anuluj zamówienie</button>
+                }
+            }
+        </article>
+    }
+}
+
+@code {
+    [Parameter] public bool ShowAll { get; set; }
+    private string Title => ShowAll ? "Zamówienia klientów" : "Moje zamówienia";
+    private readonly CancellationTokenSource lifetime = new();
+    private IReadOnlyList<OrderDto> orders = [];
+    private OrderStatus? filter;
+    private int? confirm, paymentId, editing;
+    private bool busy, expired;
+    private string? notice, error;
+    private IEnumerable<OrderDto> Visible => orders.Where(o => filter == null || o.Status == filter);
+    private static string Money(decimal amount) => amount.ToString("C2", CultureInfo.GetCultureInfo("pl-PL"));
+    private static string Label(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "Oczekujące",
+        OrderStatus.Active => "W trakcie",
+        OrderStatus.Returned => "Zwrócone",
+        OrderStatus.Cancelled => "Anulowane",
+        _ => "Nieznany status"
+    };
+
+    protected override Task OnInitializedAsync() => RefreshAsync();
+    private void Toggle(OrderStatus value)
+    {
+        filter = filter == value ? null : value;
+        Reset();
+    }
+    private void Edit(int id) { Reset(); editing = id; }
+    private async Task AfterSaveAsync(string message)
+    {
+        busy = false;
+        filter = null;
+        await RefreshAsync();
+        if (error == null) notice = message;
+    }
+    private void Reset() { editing = null; paymentId = null; confirm = null; notice = null; }
+    private Task RefreshAsync() => UpdateAsync(null);
+    private Task CancelAsync(int id) => confirm == id ? UpdateAsync(id) : Task.CompletedTask;
+
+    private Task PayAsync(int id) => paymentId == id ? UpdateAsync(null, id) : Task.CompletedTask;
+
+    private async Task UpdateAsync(int? cancelId, int? payId = null)
+    {
+        if (busy) return;
+        busy = true;
+        Reset();
+        error = null;
+        var token = lifetime.Token;
+        try
+        {
+            if (payId.HasValue && !ShowAll)
+            {
+                try
+                {
+                    var result = await Payments.PayAsync(payId.Value, token);
+                    if (result.Succeeded)
+                    {
+                        notice = $"Płatność testowa przyjęta. Zamówienie nr {payId} • {Money(result.Amount)}.";
+                        filter = null;
+                    }
+                    else error = "Płatność testowa odrzucona. Zamówienie pozostaje nieopłacone.";
+                }
+                catch (BusinessRuleException ex) { error = ex.Message; }
+            }
+            if (cancelId.HasValue && !ShowAll)
+            {
+                try
+                {
+                    await Orders.CancelOrderAsync(cancelId.Value, token);
+                    notice = $"Anulowano zamówienie nr {cancelId}.";
+                }
+                catch (BusinessRuleException ex) { error = ex.Message; }
+            }
+            orders = await RentalPages.ReadAsync<OrderDto>((page, size, ct) => ShowAll
+                ? Orders.GetAllOrdersAsync(page, size, ct)
+                : Orders.GetMyOrdersAsync(page, size, ct), token);
+        }
+        catch (UnauthorizedAccessException) { expired = true; orders = []; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            orders = [];
+            error = payId.HasValue && notice == null
+                ? "Nie udało się potwierdzić płatności. Odśwież listę i sprawdź status zamówienia."
+                : cancelId.HasValue && notice == null
+                ? "Nie udało się potwierdzić anulowania. Odśwież listę przed ponowieniem."
+                : "Nie udało się pobrać zamówień. Odśwież listę.";
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

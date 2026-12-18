@@ -1,0 +1,121 @@
+@page "/admin/raporty"
+@layout RentalLayout
+@attribute [Authorize(Roles = AppRoles.Admin)]
+@using Core
+@using Core.Reports
+@using System.Globalization
+@inject IReportService Service
+@implements IDisposable
+
+<PageTitle>Raporty — Wypożyczalnia</PageTitle>
+<RentalBanner Title="Raporty" Section="Panel administratora" Subtitle="Sprawdź, jaki sprzęt wybierają klienci i ile wpłat odnotowano w każdym miesiącu." />
+<section class="panel">
+    <div class="switch">
+        <button class="button @(monthly ? "secondary" : "primary")" disabled="@busy" aria-pressed="@(!monthly ? "true" : "false")" @onclick="() => Show(false)">Wypożyczenia według modelu</button>
+        <button class="button @(monthly ? "primary" : "secondary")" disabled="@busy" aria-pressed="@(monthly ? "true" : "false")" @onclick="() => Show(true)">Wpływy miesięczne</button>
+    </div>
+    <p>@(monthly ? "Wpływy obejmują udane płatności testowe. Opłaty za szkody to kwoty naliczone przy zwrocie. Zestawienie obejmuje miesiące z operacjami według czasu UTC." : "Liczymy każdą sztukę w trwających i zwróconych zamówieniach według daty rozpoczęcia wynajmu.")</p>
+    <form @onsubmit="ReadAsync" @onsubmit:preventDefault>
+        @if (monthly)
+        {
+            <label>Rok<input type="number" min="2000" max="2100" required disabled="@busy" @bind="year" @bind:after="Clear" /></label>
+        }
+        else
+        {
+            <label>Od<input type="date" required disabled="@busy" @bind="from" @bind:after="Clear" /></label>
+            <label>Do<input type="date" required disabled="@busy" @bind="to" @bind:after="Clear" /></label>
+        }
+        <button class="button primary" disabled="@busy">Pokaż raport</button>
+    </form>
+    @if (error != null) { <p class="message error" role="alert">@error</p> }
+    <div role="status">
+        @if (busy) { <p>Pobieranie danych…</p> }
+        else if (ready && rentals.Count + revenue.Count == 0) { <p>Brak danych w tym okresie.</p> }
+    </div>
+    @if (ready && rentals.Count + revenue.Count > 0)
+    {
+        <div class="heading">
+            <h2>@(monthly ? $"Wpływy w roku {year}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy}")</h2>
+            <a href="@csvUrl" download="@filename">Pobierz CSV ↓</a>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="Wyniki raportu">
+            <table>
+                @if (monthly)
+                {
+                    <thead><tr><th>Miesiąc</th><th>Płatności</th><th>Wpływy</th><th>Naliczone szkody</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in revenue)
+                        {
+                            <tr><th scope="row">@Polish.DateTimeFormat.GetMonthName(row.Month)</th><td data-label="Płatności">@row.PaymentCount</td><td data-label="Wpływy">@row.PaymentsTotal.ToString("C2", Polish)</td><td data-label="Naliczone szkody">@row.DamageChargesTotal.ToString("C2", Polish)</td></tr>
+                        }
+                    </tbody>
+                }
+                else
+                {
+                    <thead><tr><th>Model</th><th>Kategoria</th><th>Wypożyczenia</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in rentals)
+                        {
+                            <tr><th scope="row">@row.ModelName</th><td data-label="Kategoria">@row.CategoryName</td><td data-label="Wypożyczenia">@row.RentalCount</td></tr>
+                        }
+                    </tbody>
+                }
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
+    private readonly CancellationTokenSource lifetime = new();
+    private DateOnly? from = DateOnly.FromDateTime(DateTime.Today.AddDays(-29)), to = DateOnly.FromDateTime(DateTime.Today);
+    private int? year = DateTime.UtcNow.Year;
+    private bool monthly, busy, ready;
+    private string? error, csvUrl, filename;
+    private IReadOnlyList<RentalsByModelRow> rentals = [];
+    private IReadOnlyList<MonthlyRevenueRow> revenue = [];
+
+    private void Show(bool value) { if (!busy) { monthly = value; Clear(); } }
+    private void Clear()
+    {
+        error = csvUrl = filename = null;
+        ready = false;
+        rentals = [];
+        revenue = [];
+    }
+
+    private async Task ReadAsync()
+    {
+        if (busy) return;
+        busy = true;
+        Clear();
+        var token = lifetime.Token;
+        try
+        {
+            string csv;
+            if (monthly && year is int y)
+            {
+                revenue = await Service.GetMonthlyRevenueAsync(y, token);
+                csv = await Service.ExportMonthlyRevenueCsvAsync(y, token);
+                filename = $"wplywy-{y}.csv";
+            }
+            else if (!monthly && from is DateOnly start && to is DateOnly end)
+            {
+                rentals = await Service.GetRentalsByModelAsync(start, end, token);
+                csv = await Service.ExportRentalsByModelCsvAsync(start, end, token);
+                filename = $"wynajem-{start:yyyy-MM-dd}-{end:yyyy-MM-dd}.csv";
+            }
+            else { error = "Uzupełnij okres raportu."; return; }
+            csvUrl = "data:text/csv;charset=utf-8;base64," +
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF" + csv));
+            ready = true;
+        }
+        catch (BusinessRuleException ex) { error = ex.Message; }
+        catch (UnauthorizedAccessException) { error = "Brak uprawnień. Zaloguj się ponownie."; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { error = "Nie udało się przygotować raportu. Spróbuj ponownie."; }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

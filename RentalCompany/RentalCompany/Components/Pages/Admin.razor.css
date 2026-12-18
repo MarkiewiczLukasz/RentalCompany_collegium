@@ -1,0 +1,10 @@
+.shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.2rem; margin-top:1.4rem; }
+.shortcuts a { display:flex; flex-direction:column; padding:1.3rem; background:white; border:1px solid #dfe7e3; border-radius:18px; text-decoration:none; overflow:hidden; }
+.shortcuts a:hover, .shortcuts a:focus-visible { border-color:#146b5b; box-shadow:0 6px 16px #11383212; }
+.art { height:145px; margin:-1.3rem -1.3rem 1.15rem; background:#e4efea; padding:12px; }
+a:nth-child(2) .art { background:#e4ebf3; }
+a:nth-child(3) .art { background:#f3eadc; }
+h2 { color:#172f2b; }
+p { color:#415b53; margin:.6rem 0 1.1rem; }
+strong { margin-top:auto; }
+@media(max-width:800px){.shortcuts { grid-template-columns:1fr; }.art { height:110px; }}
