@@ -5,11 +5,30 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] — Wypożyczalnia</title>
     <link rel="stylesheet" href="~/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/account.css" asp-append-version="true" />
 </head>
 <body class="account-page">
     <main class="account-card">
-        <a class="brand" href="/">Wypożyczalnia<span class="brand-dot">.</span></a>
-        @RenderBody()
+        <div class="intro">
+            <a class="brand" href="/">
+                <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+                    <rect width="36" height="36" rx="10" fill="#c6ff8e"/>
+                    <path d="M7 10l5 16 6-16 5 16 6-16" fill="none" stroke="#115747" stroke-width="3.5" stroke-linejoin="round"/>
+                </svg>
+                Wypożyczalnia<span>.</span>
+            </a>
+            <div class="copy">
+                <strong>Sprzęt na Twoich zasadach.</strong>
+                <p>Sprawdź dostępność sprzętu i miej swoje zamówienia pod ręką.</p>
+            </div>
+            <svg class="wave" viewBox="0 0 500 210" preserveAspectRatio="none" aria-hidden="true">
+                @for (int i = 0; i < 32; i++)
+                {
+                    <path d="@($"M -10 {36+i*5} C 130 {210-i*6} 325 {-130+i*12} 510 {100+i*4}")"/>
+                }
+            </svg>
+        </div>
+        <div class="content">@RenderBody()</div>
     </main>
 </body>
 </html>

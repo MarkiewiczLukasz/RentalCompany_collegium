@@ -1,0 +1,18 @@
+<div class="banner">
+    <svg aria-hidden="true" viewBox="0 0 520 180" preserveAspectRatio="xMaxYMid slice">
+        @for (int i = 0; i < 32; i++)
+        {
+            <path d="@($"M -30 {195+i*5} C 156 {229-i*6} 210 {-100+i*9} 396 {70+i*5} S 578 {6+i*3} 590 -75")"/>
+        }
+    </svg>
+    <div>
+        <div class="section">@Section</div>
+        <h1>@Title</h1>
+        <p>@Subtitle</p>
+    </div>
+</div>
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public string Section { get; set; } = "";
+    [Parameter, EditorRequired] public string Subtitle { get; set; } = "";
+}

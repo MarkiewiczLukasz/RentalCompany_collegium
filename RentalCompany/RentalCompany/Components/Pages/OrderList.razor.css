@@ -1,0 +1,63 @@
+.toolbar,header,.overview,.item { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.85rem; }
+.toolbar { padding:0; margin:.5rem 0 1.1rem; border-radius:.9rem; }
+label { font-weight:600; }
+select { font:inherit; font-weight:400; margin-left:.6rem; padding:.65rem; background:white; color:#192a32; border:1px solid #aebfb8; border-radius:.5rem; }
+article { background:white; border:1px solid #dce5e0; border-radius:1rem; padding:1.4rem; box-shadow:0 3px 8px #132f2806; margin-top:1rem; overflow-wrap:anywhere; }
+header { border-bottom:1px solid #e6ece9; padding-bottom:.9rem; }
+.badge.Pending { color:#754200; background:#fff0d9; }
+.badge.Cancelled { color:#863040; background:#fff0f2; }
+.badge.Returned { color:#415366; background:#ebf0f5; }
+.overview { margin-top:1rem; }
+.dates,small { color:#50685f; display:block; font-size:.9rem; line-height:1.8; font-weight:400; }
+.price { font-size:1.45rem; color:#155f50; font-weight:700; text-align:right; }
+summary,.cancel { padding:.85rem 0; cursor:pointer; font:inherit; font-size:.92rem; color:#146b5b; }
+.cancel { color:#96343a; border:0; background:none; text-decoration:underline; text-underline-offset:.2rem; }
+.item { padding:.8rem 0; border-top:1px solid #e6ece9; font-size:.94rem; }
+.confirm { padding:1rem; background:#fff5ee; border-radius:.7rem; }
+.confirm p { margin:0 0 .5rem; }
+.confirm button { margin:.25rem 0; }
+.danger { background:#94343d; color:white; }
+@media(max-width:600px) {
+    .price { text-align:left; }
+    article { padding:1rem; }
+    .overview { flex-direction:column; align-items:start; }
+    .toolbar>* { width:100%; }
+    select { display:block; margin:.4rem 0 0; width:100%; }
+}
+
+.statuses { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin:1.35rem 0; }
+.statuses button { color:#1e3731; text-align:left; background:#fff; border:1px solid #dce5e0; padding:1.25rem; border-radius:1rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; cursor:pointer; }
+.statuses button:hover,.statuses button[aria-pressed=true] { border-color:#12634e; background:#e4f2eb; }
+.statuses span { font-size:.94rem; font-weight:600; }
+.statuses strong { font-size:1.6rem; }
+.statuses span::before,.badge::before { content:""; display:inline-block; width:.5rem; height:.5rem; border-radius:50%; margin-right:.45rem; background:var(--dot); }
+.Pending { --dot:#d48214; }
+.Active { --dot:#008a65; }
+.Cancelled { --dot:#c54b58; }
+.Returned { --dot:#637997; }
+.dates { display:flex; align-items:center; gap:.4rem; margin-top:.4rem; }
+h2 { font-size:1.12rem; }
+.overview strong { font-size:1.17rem; letter-spacing:-.02em; }
+details { margin-top:.6rem; border-top:1px solid #e6ece9; }
+summary { font-weight:600; }
+.item { padding:.95rem; background:#f4f8f6; }
+@media(max-width:930px) {
+    .statuses { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+    .statuses button { padding:.85rem; }
+}
+@media(max-width:525px) {
+    .statuses button { align-items:start; flex-direction:column; }
+    .statuses span { font-size:.84rem; }
+    .toolbar { flex-wrap:nowrap; }
+    .toolbar label { font-size:.85rem; }
+    .toolbar select { min-width:0; }
+    .toolbar button { width:auto; align-self:end; }
+    .overview strong { font-size:1.05rem; }
+    .dates { font-size:.86rem; }
+}
+@media(max-width:370px) { .toolbar { flex-wrap:wrap; } }
+
+.item-cost { display:flex; flex-wrap:wrap; gap:.4rem; justify-content:space-between; margin:.5rem 0; }
+.item-cost strong { white-space:nowrap; }
+article > .button { margin:.3rem .2rem .3rem 0; }
+@media(max-width:525px){ article > .button { width:100%; } }

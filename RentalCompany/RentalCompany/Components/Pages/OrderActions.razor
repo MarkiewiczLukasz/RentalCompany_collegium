@@ -1,0 +1,150 @@
+@using Core
+@using Core.Orders
+@using Core.Catalog
+@using Core.Returns
+@inject IOrderService Orders
+@inject ICatalogService Catalog
+@inject IReturnService Returns
+@implements IDisposable
+
+<fieldset class="actions" disabled="@saving">
+    <legend>@(IsReturn ? "Oględziny przy zwrocie" : "Zmiana sprzętu")</legend>
+    @if (error != null) { <p class="message error" role="alert">@error</p> }
+    @if (IsReturn)
+    {
+        <form @onsubmit="ReturnAsync" @onsubmit:preventDefault>
+            @foreach (var row in checks)
+            {
+                <div class="check" @key="row.Item.Id">
+                    <strong>@row.Item.ModelName · egzemplarz nr @row.Item.UnitId</strong>
+                    <label>Stan sprzętu
+                        <select required disabled="@review" @bind="row.State">
+                            <option value="">Wybierz stan</option>
+                            <option value="good">Bez uszkodzeń</option>
+                            <option value="damaged">Uszkodzony</option>
+                        </select>
+                    </label>
+                    @if (row.Damaged)
+                    {
+                        <label>Opis szkody<textarea required maxlength="500" readonly="@review" @bind="row.Notes"></textarea></label>
+                        <label>Opłata (zł)<input required type="number" step="0.01" min="0" max="100000" readonly="@review" @bind="row.Amount" /></label>
+                    }
+                </div>
+            }
+            @if (review)
+            {
+                <p>Potwierdzasz zwrot wszystkich sztuk w zamówieniu nr @Order.Id. Po zapisie nie można zmienić wyników oględzin.</p>
+                <button type="button" class="button secondary" @onclick="() => review = false">Popraw oględziny</button>
+                <button type="submit" class="button primary">Potwierdź zwrot</button>
+            }
+            else { <button type="submit" class="button primary">Sprawdź zwrot</button> }
+        </form>
+    }
+    else
+    {
+        @foreach (var item in Order.Items)
+        {
+            <div class="line" @key="item.Id">
+                <strong>@item.ModelName · nr @item.UnitId</strong>
+                @if (remove == item.Id)
+                {
+                    <button class="button secondary" @onclick="() => remove = null">Zostaw</button>
+                    <button class="button danger" @onclick="() => RemoveAsync(item.Id)">Potwierdź usunięcie pozycji</button>
+                }
+                else if (Order.Items.Count > 1)
+                {
+                    <button class="button secondary" @onclick="() => remove = item.Id">Usuń pozycję</button>
+                }
+            </div>
+        }
+        @if (Order.Items.Count == 1) { <p>Aby wymienić ostatnią sztukę, najpierw dodaj inny sprzęt.</p> }
+        <label>Dodaj jedną sztukę na ten sam termin
+            <select @bind="modelId" disabled="@(remove != null)">
+                <option value="">Wybierz model</option>
+                @foreach (var model in models)
+                {
+                    <option value="@model.Id">@model.Manufacturer @model.Name · @model.DailyRate.ToString("C2", System.Globalization.CultureInfo.GetCultureInfo("pl-PL")) / dzień</option>
+                }
+            </select>
+        </label>
+        <button class="button primary" disabled="@(remove != null || modelId == null)" @onclick="AddAsync">Dodaj do zamówienia</button>
+    }
+    <button class="button secondary" @onclick="OnClose">Wróć do listy</button>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public OrderDto Order { get; set; } = default!;
+    [Parameter] public bool IsReturn { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnSaved { get; set; }
+    [Parameter] public EventCallback<bool> OnBusy { get; set; }
+    private readonly CancellationTokenSource lifetime = new();
+    private sealed class Inspection(OrderItemDto item)
+    {
+        public OrderItemDto Item { get; } = item;
+        public string State { get; set; } = "";
+        public bool Damaged => State == "damaged";
+        public decimal? Amount { get; set; }
+        public string Notes { get; set; } = "";
+    }
+    private Inspection[] checks = [];
+    private IReadOnlyList<EquipmentModelDto> models = [];
+    private int? remove, modelId;
+    private bool saving, review;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (IsReturn) checks = Order.Items.Select(i => new Inspection(i)).ToArray();
+        else
+        {
+            try
+            {
+                models = await RentalPages.ReadAsync<EquipmentModelDto>((page, size, ct) =>
+                    Catalog.GetModelsAsync(page: page, pageSize: size, cancellationToken: ct), lifetime.Token);
+            }
+            catch (Exception) { error = "Nie udało się pobrać modeli. Zamknij edycję i odśwież listę."; }
+        }
+    }
+
+    private Task AddAsync() => !IsReturn && remove == null && modelId is int id
+        ? SaveAsync(ct => Orders.AddItemAsync(Order.Id, id, ct), "Dodano sprzęt")
+        : Task.CompletedTask;
+    private Task RemoveAsync(int id) => !IsReturn && remove == id && Order.Items.Count > 1
+        ? SaveAsync(ct => Orders.RemoveItemAsync(Order.Id, id, ct), "Usunięto pozycję")
+        : Task.CompletedTask;
+
+    private Task ReturnAsync()
+    {
+        if (!IsReturn || saving) return Task.CompletedTask;
+        if (checks.Any(c => c.State != "good" && (!c.Damaged || c.Amount == null || string.IsNullOrWhiteSpace(c.Notes))))
+        {
+            error = "Oceń każdą sztukę. Przy uszkodzeniu wpisz opis i kwotę.";
+            return Task.CompletedTask;
+        }
+        error = null;
+        if (!review) { review = true; return Task.CompletedTask; }
+        var result = checks.Select(c => new ReturnItemDto(c.Item.Id, c.Damaged,
+            c.Damaged ? c.Amount!.Value : 0m, c.Damaged ? c.Notes.Trim() : null)).ToList();
+        return SaveAsync(ct => Returns.ReturnOrderAsync(Order.Id, result, ct), "Przyjęto zwrot");
+    }
+
+    private async Task SaveAsync(Func<CancellationToken, Task> action, string message)
+    {
+        if (saving) return;
+        saving = true;
+        error = null;
+        var ct = lifetime.Token;
+        await OnBusy.InvokeAsync(true);
+        try { await action(ct); }
+        catch (BusinessRuleException ex) { error = ex.Message; review = false; }
+        catch (UnauthorizedAccessException) { error = "Brak uprawnień. Zaloguj się ponownie."; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+        catch (Exception) { error = "Nie potwierdzono zapisu. Sprawdź stan zamówienia przed ponowieniem."; }
+        if (ct.IsCancellationRequested) return;
+        if (error == null) await OnSaved.InvokeAsync($"{message} • zamówienie nr {Order.Id}.");
+        else { saving = false; await OnBusy.InvokeAsync(false); }
+    }
+
+    public void Dispose() { lifetime.Cancel(); lifetime.Dispose(); }
+}

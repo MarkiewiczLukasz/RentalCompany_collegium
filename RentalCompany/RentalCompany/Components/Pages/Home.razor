@@ -1,10 +1,12 @@
 @page "/"
+@page "/konto"
+@layout RentalLayout
+@inject NavigationManager Navigation
 @attribute [Authorize]
 @inject IUserAccess UserAccess
 
 <PageTitle>Moje konto — Wypożyczalnia</PageTitle>
-<p class="eyebrow">TWOJA WYPOŻYCZALNIA</p>
-<h1>Moje konto</h1>
+<RentalBanner Title="Moje konto" Section="Profil" Subtitle="Dane logowania i dostępne funkcje wypożyczalni." />
 
 @if (error is not null)
 {
@@ -13,18 +15,24 @@
 }
 else if (user is not null)
 {
-    <p class="lead">Witaj, @user.Email</p>
     <section class="panel" aria-labelledby="account-heading">
         <div class="panel-heading">
-            <h2 id="account-heading">Dostęp do aplikacji</h2>
-            <span class="badge">@string.Join(", ", user.Roles)</span>
+            <h2 id="account-heading">Zalogowano jako</h2>
+            @if (user.Roles.Contains(AppRoles.Admin)) { <span class="badge">Administrator</span> }
+            @if (user.Roles.Contains(AppRoles.User)) { <span class="badge">Klient</span> }
         </div>
-        <p>Logowanie przebiegło pomyślnie.</p>
-        <p class="muted">Katalog sprzętu i obsługa wypożyczeń pojawią się w kolejnym etapie projektu.</p>
-        @if (user.Roles.Contains(AppRoles.Admin))
-        {
-            <a class="button primary" href="/admin">Przejdź do administracji →</a>
-        }
+        <p class="lead" style="overflow-wrap:anywhere">@user.Email</p>
+        <div class="panel-heading">
+            <a class="button primary" href="/katalog">Katalog sprzętu →</a>
+            @if (user.Roles.Contains(AppRoles.User))
+            {
+                <a class="button secondary" href="/zamowienia">Moje zamówienia</a>
+            }
+            @if (user.Roles.Contains(AppRoles.Admin))
+            {
+                <a class="button secondary" href="/admin">Panel administratora</a>
+            }
+        </div>
     </section>
 }
 
@@ -32,9 +40,18 @@ else if (user is not null)
     private CurrentUser? user;
     private string? error;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnParametersSetAsync()
     {
-        try { user = await UserAccess.RequireUserAsync(); }
+        try
+        {
+            error = null;
+            user = await UserAccess.RequireUserAsync();
+            if (Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].Length == 0)
+            {
+                var destination = user.Roles.Contains(AppRoles.Admin) ? "/admin" : "/katalog";
+                Navigation.NavigateTo(destination, replace: true);
+            }
+        }
         catch (UnauthorizedAccessException exception) { error = exception.Message; }
     }
 }

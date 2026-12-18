@@ -1,0 +1,5 @@
+@layout RentalLayout
+@page "/admin/zamowienia"
+@attribute [Authorize(Roles = AppRoles.Admin)]
+
+<OrderList ShowAll="true" />
