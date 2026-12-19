@@ -11,7 +11,7 @@
 @inject IOrderService Orders
 @implements IDisposable
 
-<PageTitle>Sprzęt — Wypożyczalnia</PageTitle>
+<PageTitle>Sprzęt — OBIEG</PageTitle>
 <RentalBanner Title="Zarządzaj sprzętem" Section="Panel administratora" Subtitle="Dodaj model do katalogu, a następnie zarejestruj każdą sztukę sprzętu osobno." />
 @if (expired)
 {
@@ -98,7 +98,7 @@ else
                     {
                         <button class="model" @key="model.Id" aria-pressed="@(selected?.Id == model.Id ? "true" : "false")"
                                 @onclick="() => SelectAsync(model)">
-                            <div class="thumb"><EquipmentArt Category="@model.CategoryName" Model="@model.Name" /></div>
+                            <div class="thumb"><EquipmentArt Category="@model.CategoryName" Manufacturer="@model.Manufacturer" Model="@model.Name" /></div>
                             <strong>@model.Name</strong>
                             <small>@model.Manufacturer · @model.CategoryName @(model.IsArchived ? "· Archiwum" : "")</small>
                         </button>
@@ -112,7 +112,7 @@ else
                     }
                     else
                     {
-                        <div class="product"><EquipmentArt Category="@current.CategoryName" Model="@current.Name" /></div>
+                        <div class="product"><EquipmentArt Category="@current.CategoryName" Manufacturer="@current.Manufacturer" Model="@current.Name" /></div>
                         <small>@current.Manufacturer · @current.CategoryName</small>
                         <h2>@current.Name</h2>
                         <p>@current.DailyRate.ToString("C2", Polish) za dzień</p>

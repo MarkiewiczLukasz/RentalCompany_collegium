@@ -1,17 +1,16 @@
-header { background:white; border-bottom:1px solid #dfe7e4; }
+header { background:var(--paper); border-bottom:1px solid var(--border); }
 .bar, .wordmark, nav, .account, .account a { display:flex; align-items:center; }
-.bar { max-width:1250px; margin:auto; padding:0 clamp(1rem,4vw,3rem); justify-content:space-between; gap:1rem; }
-.wordmark { font-weight:750; font-size:1.28rem; text-decoration:none; letter-spacing:-.05em; color:#152e2b; }
-.wordmark svg { margin-right:.6rem; }
-.wordmark span { color:#198268; }
-nav { gap:1.5rem; flex-wrap:wrap; }
-nav ::deep a { color:#485f59; font-size:.94rem; font-weight:600; padding:1.5rem 0; text-decoration:none; border-bottom:3px solid transparent; }
-nav ::deep a.active,nav ::deep a:hover { color:#0a5b48; border-color:#138268; }
+.bar { max-width:1480px; margin:auto; padding:0 clamp(1rem,4vw,3rem); justify-content:space-between; gap:1rem; }
+.wordmark img { display:block; }
+.wordmark { font-weight:750; font-size:1.28rem; text-decoration:none; letter-spacing:-.05em; color:var(--ink); }
+nav { gap:clamp(.65rem,1.65vw,1.5rem); flex-wrap:wrap; }
+nav ::deep a { color:var(--grey); font-size:.94rem; font-weight:600; padding:1.65rem 0; text-decoration:none; border-bottom:3px solid transparent; }
+nav ::deep a.active,nav ::deep a:hover { color:var(--blue); border-color:var(--blue); }
 .account { gap:.7rem; }
-.account a { justify-content:center; width:40px; height:40px; border-radius:50%; background:#edf5f2; }
+.account a { justify-content:center; width:40px; height:40px; border-radius:50%; background:var(--tint); }
 .account svg { stroke:currentColor; fill:none; stroke-width:1.8; }
-button { background:white; border:1px solid #cfddd6; color:#29453e; font-weight:600; font-size:.875rem; border-radius:10px; cursor:pointer; min-height:40px; padding:0 .9rem; }
-button:hover,.account a:hover { background:#e3efe9; }
+button { background:white; border:1px solid var(--border); color:var(--ink); font-weight:600; font-size:.875rem; border-radius:30px; cursor:pointer; min-height:40px; padding:0 .9rem; }
+button:hover,.account a:hover { background:var(--tint); }
 @media(max-width:1060px){
   .bar { flex-wrap:wrap; padding-top:.8rem; gap:.3rem; }
   nav { order:3; width:100%; gap:0 1.15rem; }
@@ -19,7 +18,7 @@ button:hover,.account a:hover { background:#e3efe9; }
 }
 @media(max-width:480px){
   .wordmark { font-size:1rem; }
-  .wordmark svg { width:27px; margin-right:.35rem; }
+  .wordmark img { width:106px; height:auto; }
   .account { gap:.25rem; }
   button { font-size:.78rem; padding:0 .55rem; }
   nav { gap:0 .9rem; }

@@ -1,3 +1,9 @@
+@if (ModelCard.Find(Manufacturer, Model) is { } card)
+{
+    <img class="obieg-thumbnail" alt="" src="@card.Image" loading="lazy" />
+}
+else
+{
 @* Ilustracje kategorii – dane o sprzęcie pochodzą z katalogu, bez pobierania grafik z sieci. *@
 <svg viewBox="0 0 240 148" width="100%" height="100%" aria-hidden="true">
     <defs>
@@ -86,7 +92,10 @@
             break;
     }
 </svg>
+}
+
 @code {
+    [Parameter] public string Manufacturer { get; set; } = "";
     [Parameter] public string Category { get; set; } = "";
     [Parameter] public string Model { get; set; } = "";
     private readonly string uid = Guid.NewGuid().ToString("N");

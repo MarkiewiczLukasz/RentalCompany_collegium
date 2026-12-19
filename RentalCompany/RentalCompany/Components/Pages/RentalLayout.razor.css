@@ -1,8 +1,8 @@
-.workspace { max-width:1250px; margin:auto; padding:2rem clamp(1rem,4vw,3rem) 4rem; }
+.workspace { max-width:1480px; margin:auto; padding:2.4rem clamp(1rem,4vw,3rem) 4rem; }
 .workspace ::deep .button { min-height:44px; font-size:.94rem; transition:background .16s; }
-.workspace ::deep .primary { background:#126351; }
-.workspace ::deep .primary:hover { background:#084639; }
-.workspace ::deep input:focus-visible, .workspace ::deep select:focus-visible { outline:2px solid #19705b; outline-offset:2px; }
+.workspace ::deep .primary { background:var(--blue); }
+.workspace ::deep .primary:hover { background:#142aab; }
+.workspace ::deep input:focus-visible, .workspace ::deep select:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
 #blazor-error-ui { display:none; position:fixed; z-index:20; inset:auto 0 0; background:#fff0c2; padding:1rem; }
 .dismiss { float:right; border:0; background:none; cursor:pointer; }
 @media(max-width:650px){ .workspace { padding-top:1rem; } }
