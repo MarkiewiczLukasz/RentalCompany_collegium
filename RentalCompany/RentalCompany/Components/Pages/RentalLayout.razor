@@ -1,5 +1,9 @@
 @inherits LayoutComponentBase
-
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+<HeadContent>
+    <link rel="stylesheet" href="/obieg/theme.css" />
+</HeadContent>
 <RentalNav />
 <main class="workspace">
     @Body
@@ -8,3 +12,16 @@
     Utracono połączenie. <a href="" class="reload">Odśwież stronę</a>
     <button class="dismiss" aria-label="Zamknij">×</button>
 </div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "/obieg/viewer.js");
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException) { /* Katalog i opisy pozostają dostępne bez modułu 3D. */ }
+    }
+}

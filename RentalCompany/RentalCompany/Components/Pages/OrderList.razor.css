@@ -1,18 +1,18 @@
 .toolbar,header,.overview,.item { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.85rem; }
 .toolbar { padding:0; margin:.5rem 0 1.1rem; border-radius:.9rem; }
 label { font-weight:600; }
-select { font:inherit; font-weight:400; margin-left:.6rem; padding:.65rem; background:white; color:#192a32; border:1px solid #aebfb8; border-radius:.5rem; }
-article { background:white; border:1px solid #dce5e0; border-radius:1rem; padding:1.4rem; box-shadow:0 3px 8px #132f2806; margin-top:1rem; overflow-wrap:anywhere; }
-header { border-bottom:1px solid #e6ece9; padding-bottom:.9rem; }
+select { font:inherit; font-weight:400; margin-left:.6rem; padding:.65rem; background:white; color:var(--ink); border:1px solid var(--border); border-radius:.5rem; }
+article { background:white; border:1px solid var(--border); border-radius:1rem; padding:1.4rem; box-shadow:0 3px 8px #132f2806; margin-top:1rem; overflow-wrap:anywhere; }
+header { border-bottom:1px solid var(--border); padding-bottom:.9rem; }
 .badge.Pending { color:#754200; background:#fff0d9; }
 .badge.Cancelled { color:#863040; background:#fff0f2; }
 .badge.Returned { color:#415366; background:#ebf0f5; }
 .overview { margin-top:1rem; }
-.dates,small { color:#50685f; display:block; font-size:.9rem; line-height:1.8; font-weight:400; }
-.price { font-size:1.45rem; color:#155f50; font-weight:700; text-align:right; }
-summary,.cancel { padding:.85rem 0; cursor:pointer; font:inherit; font-size:.92rem; color:#146b5b; }
+.dates,small { color:var(--grey); display:block; font-size:.9rem; line-height:1.8; font-weight:400; }
+.price { font-size:1.45rem; color:var(--blue); font-weight:700; text-align:right; }
+summary,.cancel { padding:.85rem 0; cursor:pointer; font:inherit; font-size:.92rem; color:var(--blue); }
 .cancel { color:#96343a; border:0; background:none; text-decoration:underline; text-underline-offset:.2rem; }
-.item { padding:.8rem 0; border-top:1px solid #e6ece9; font-size:.94rem; }
+.item { padding:.8rem 0; border-top:1px solid var(--border); font-size:.94rem; }
 .confirm { padding:1rem; background:#fff5ee; border-radius:.7rem; }
 .confirm p { margin:0 0 .5rem; }
 .confirm button { margin:.25rem 0; }
@@ -26,8 +26,7 @@ summary,.cancel { padding:.85rem 0; cursor:pointer; font:inherit; font-size:.92r
 }
 
 .statuses { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; margin:1.35rem 0; }
-.statuses button { color:#1e3731; text-align:left; background:#fff; border:1px solid #dce5e0; padding:1.25rem; border-radius:1rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; cursor:pointer; }
-.statuses button:hover,.statuses button[aria-pressed=true] { border-color:#12634e; background:#e4f2eb; }
+.statuses button { color:white; text-align:left; background:var(--ink); border:1px solid transparent; padding:1.25rem; border-radius:1rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.3rem; cursor:pointer; }
 .statuses span { font-size:.94rem; font-weight:600; }
 .statuses strong { font-size:1.6rem; }
 .statuses span::before,.badge::before { content:""; display:inline-block; width:.5rem; height:.5rem; border-radius:50%; margin-right:.45rem; background:var(--dot); }
@@ -38,9 +37,9 @@ summary,.cancel { padding:.85rem 0; cursor:pointer; font:inherit; font-size:.92r
 .dates { display:flex; align-items:center; gap:.4rem; margin-top:.4rem; }
 h2 { font-size:1.12rem; }
 .overview strong { font-size:1.17rem; letter-spacing:-.02em; }
-details { margin-top:.6rem; border-top:1px solid #e6ece9; }
+details { margin-top:.6rem; border-top:1px solid var(--border); }
 summary { font-weight:600; }
-.item { padding:.95rem; background:#f4f8f6; }
+.item { padding:.95rem; background:#f2f4ff; }
 @media(max-width:930px) {
     .statuses { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
     .statuses button { padding:.85rem; }
@@ -61,3 +60,9 @@ summary { font-weight:600; }
 .item-cost strong { white-space:nowrap; }
 article > .button { margin:.3rem .2rem .3rem 0; }
 @media(max-width:525px){ article > .button { width:100%; } }
+
+.statuses button:hover, .statuses button[aria-pressed=true] { color:white; background:var(--blue); border-color:transparent; }
+.deadline { color:var(--blue); font-size:.9rem; margin-top:.5rem; font-weight:700; }
+.current { background:#f3f5ff; border-color:#cdd5ff; }
+.rented { display:flex; flex-wrap:wrap; gap:.3rem; }
+.rented img { width:74px; height:74px; object-fit:contain; }

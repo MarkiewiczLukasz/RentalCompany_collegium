@@ -1,9 +1,9 @@
-.actions { margin:1.5rem 0 0; border:1px solid #b9d8cd; border-radius:14px; padding:1rem; min-width:0; background:#f4faf7; }
-legend { font-size:1.1rem; font-weight:700; color:#115747; padding:0 .4rem; }
+.actions { margin:1.5rem 0 0; border:1px solid var(--border); border-radius:14px; padding:1rem; min-width:0; background:#f2f4ff; }
+legend { font-size:1.1rem; font-weight:700; color:var(--blue); padding:0 .4rem; }
 .check,.line { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; padding:.75rem 0; border-bottom:1px solid #d5e5de; margin-bottom:.75rem; }
 .check strong { width:100%; }
 .line strong { margin-right:auto; }
 label { display:grid; gap:.35rem; min-width:0; font-weight:600; }
-input,select,textarea { width:100%; min-width:0; padding:.65rem; background:white; border:1px solid #9dbbb0; border-radius:8px; color:#142f27; font:inherit; font-weight:400; }
+input,select,textarea { width:100%; min-width:0; padding:.65rem; background:white; border:1px solid var(--border); border-radius:8px; color:var(--ink); font:inherit; font-weight:400; }
 button { margin:.35rem 0; }
 @media(max-width:600px){ button,label { width:100%; } .actions { padding:.65rem; } }

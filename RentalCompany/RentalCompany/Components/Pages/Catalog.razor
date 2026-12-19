@@ -9,7 +9,7 @@
 @inject IOrderService Orders
 @implements IDisposable
 
-<PageTitle>Katalog sprzętu — Wypożyczalnia</PageTitle>
+<PageTitle>Katalog sprzętu — OBIEG</PageTitle>
 
 <div class="catalog">
     <RentalBanner Title="Katalog sprzętu" Section="Wypożyczalnia sprzętu"
@@ -73,7 +73,7 @@
         }
         @if (basket.Count > 0)
         {
-            <section class="basket" aria-label="Wybrany sprzęt">
+            <section id="basket" class="basket" aria-label="Wybrany sprzęt">
                 <h2>Twoja rezerwacja</h2>
                 <p>@start?.ToString("dd.MM.yyyy") – @end?.ToString("dd.MM.yyyy")</p>
                 @foreach (var entry in basket.Values)
@@ -109,16 +109,27 @@
             else if (availability.Count > 0) { <span>Sprawdzony termin: @start?.ToString("dd.MM.yyyy") – @end?.ToString("dd.MM.yyyy")</span> }
             else if (filtered.Count == 0) { <span>Brak pasujących modeli. Zmień nazwę lub kategorię.</span> }
         </div>
+        @if (basket.Count > 0)
+        {
+            <a class="cart-jump" href="#basket">Twoja rezerwacja · @basket.Values.Sum(item => item.Count) szt. ↑</a>
+        }
         <ul class="results" aria-busy="@(checking ? "true" : "false")">
             @foreach (var model in Visible)
             {
                 <li @key="model.Id">
-                    <div class="visual" aria-hidden="true">
-                        <EquipmentArt Category="@model.CategoryName" Model="@model.Name" />
+                    <div class="visual">
+                        @if (ModelCard.Find(model.Manufacturer, model.Name) is { } card)
+                        {
+                            <ModelPreview Card="card" @key="card.Index" />
+                        }
+                        else
+                        {
+                            <EquipmentArt Category="@model.CategoryName" Model="@model.Name" />
+                        }
                     </div>
                     <div class="info">
                         <div class="meta">@model.CategoryName</div>
-                        <h3>@model.Manufacturer @model.Name</h3>
+                        <h3>@(ModelCard.Find(model.Manufacturer, model.Name)?.Title ?? $"{model.Manufacturer} {model.Name}")</h3>
                         <div class="price">@model.DailyRate.ToString("C2", Polish)<small> / dzień</small></div>
                         @if (!string.IsNullOrWhiteSpace(model.Description))
                         {
@@ -136,7 +147,7 @@
                         @if (units > 0)
                         {
                             <AuthorizeView Roles="@AppRoles.User">
-                                <button class="button secondary choose" disabled="@(checking || searching || Selected(model.Id) >= units)"
+                                <button class="button primary choose" disabled="@(checking || searching || Selected(model.Id) >= units)"
                                         @onclick="() => Add(model, units)">
                                     @(Selected(model.Id) > 0 ? $"Wybrano {Selected(model.Id)} szt." : "Dodaj do rezerwacji")
                                 </button>

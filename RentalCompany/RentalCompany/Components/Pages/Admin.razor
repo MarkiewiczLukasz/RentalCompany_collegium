@@ -3,7 +3,7 @@
 @attribute [Authorize(Roles = AppRoles.Admin)]
 @inject IUserAccess UserAccess
 
-<PageTitle>Administracja — Wypożyczalnia</PageTitle>
+<PageTitle>Administracja — OBIEG</PageTitle>
 <RentalBanner Title="Panel administratora" Section="Wypożyczalnia sprzętu" Subtitle="Zarządzaj ofertą, sprawdzaj zamówienia i zobacz katalog z perspektywy klienta." />
 @if (error is not null)
 {
@@ -14,13 +14,13 @@ else
 {
     <div class="shortcuts">
         <a href="/admin/sprzet">
-            <div class="art"><EquipmentArt Category="Fotografia" /></div>
+            <div class="art"><img src="/obieg/1.webp" alt="" /></div>
             <h2>Zarządzaj sprzętem</h2>
             <p>Edytuj ofertę, rejestruj egzemplarze i obsługuj naprawy.</p>
             <strong>Otwórz listę sprzętu →</strong>
         </a>
         <a href="/admin/zamowienia">
-            <div class="art"><EquipmentArt Category="Komputery" /></div>
+            <div class="art"><img src="/obieg/9.webp" alt="" /></div>
             <h2>Zamówienia klientów</h2>
             <p>Sprawdź rezerwacje, przyjmij zwrot i opisz ewentualne szkody.</p>
             <strong>Otwórz zamówienia →</strong>
@@ -28,15 +28,15 @@ else
         <a href="/admin/raporty">
             <div class="art"><svg viewBox="0 0 220 124" width="100%" height="100%" aria-hidden="true">
                 <rect x="36" y="12" width="148" height="100" rx="12" fill="#fffdf7"/>
-                <path d="M56 31h52" stroke="#194439" stroke-width="6" stroke-linecap="round"/>
-                <path d="M64 94V67M95 94V50M126 94V61M157 94V35" stroke="#126351" stroke-width="17"/>
+                <path d="M56 31h52" stroke="#131415" stroke-width="6" stroke-linecap="round"/>
+                <path d="M64 94V67M95 94V50M126 94V61M157 94V35" stroke="#233ee1" stroke-width="17"/>
             </svg></div>
             <h2>Raporty</h2>
             <p>Porównaj popularność modeli i wpływy. Pobierz wyniki w pliku CSV.</p>
             <strong>Otwórz raporty →</strong>
         </a>
         <a href="/katalog">
-            <div class="art"><EquipmentArt Category="Słuchawki" /></div>
+            <div class="art"><img src="/obieg/0.webp" alt="" /></div>
             <h2>Katalog sprzętu</h2>
             <p>Sprawdź ceny, opisy i dostępność sprzętu w wybranym terminie.</p>
             <strong>Przejdź do katalogu →</strong>
