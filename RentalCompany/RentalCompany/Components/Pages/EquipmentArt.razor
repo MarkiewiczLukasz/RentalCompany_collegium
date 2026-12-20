@@ -2,6 +2,10 @@
 {
     <img class="obieg-thumbnail" alt="" src="@card.Image" loading="lazy" />
 }
+else if (ModelCard.CategoryImage(Category) is { } familyImage)
+{
+    <img class="obieg-thumbnail" alt="" src="@familyImage" loading="lazy" decoding="async" />
+}
 else
 {
 @* Ilustracje kategorii – dane o sprzęcie pochodzą z katalogu, bez pobierania grafik z sieci. *@

@@ -18,8 +18,39 @@ public sealed record ModelCard(int Index, string Brand, string Name, string Intr
     internal static string? Illustration(string name)
     {
         var matches = Cards.Where(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-        return matches.Length == 1 ? matches[0].Image : null;
+        return matches.Length == 1 ? matches[0].Image : CategoryImage(name);
     }
+
+    // Miniatura rodziny sprzętu. Dokładne dane i 3D są zarezerwowane dla zgodnych modeli.
+    internal static string? CategoryImage(string category)
+    {
+        var family = category.Split(" – ", 2)[0].Trim();
+        return FamilyImages.GetValueOrDefault(family);
+    }
+
+    private static readonly Dictionary<string, string> FamilyImages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Kosiarki"] = "/obieg/0.webp",
+        ["Wiertarki"] = "/obieg/1.webp",
+        ["Szlifierki"] = "/obieg/2.webp",
+        ["Piły"] = "/obieg/3.webp",
+        ["Rusztowania"] = "/obieg/4.webp",
+        ["Drabiny"] = "/obieg/5.webp",
+        ["Myjki ciśnieniowe"] = "/obieg/6.webp",
+        ["Odkurzacze przemysłowe"] = "/obieg/7.webp",
+        ["Agregaty prądotwórcze"] = "/obieg/8.webp",
+        ["Betoniarki"] = "/obieg/9.webp",
+        ["Zagęszczarki"] = "/obieg/10.webp",
+        ["Nagrzewnice"] = "/obieg/11.webp",
+        ["Osuszacze"] = "/obieg/12.webp",
+        ["Kompresory"] = "/obieg/13.webp",
+        ["Spawarki"] = "/obieg/14.webp",
+        ["Glebogryzarki"] = "/obieg/15.webp",
+        ["Nożyce do żywopłotu"] = "/obieg/16.webp",
+        ["Dmuchawy do liści"] = "/obieg/17.webp",
+        ["Przyczepy"] = "/obieg/18.webp",
+        ["Lasery budowlane"] = "/obieg/19.webp",
+    };
 
     private static readonly ModelCard[] Cards =
     [
