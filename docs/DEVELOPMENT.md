@@ -1,6 +1,6 @@
 # Dokumentacja dla zespołu
 
-Opis funkcjonalny i podstawowe uruchomienie znajdują się w [README](../README.md).
+Zacznij od [uruchomienia i importu danych](../README.md). [Macierz wymagań](REQUIREMENTS.md) prowadzi do konkretnych plików.
 
 ## Technologie i konfiguracja
 
@@ -31,7 +31,7 @@ Compose obsługuje lokalne HTTP i publikuje porty na `127.0.0.1`. Obraz aplikacj
 
 ## Uruchomienie z terminala i kompilacja
 
-Rozwiązanie: `RentalCompany/RentalCompany.sln`. Do kompilacji wymagany jest SDK .NET 8 lub nowszy.
+Rozwiązanie: [RentalCompany.sln](../RentalCompany/RentalCompany.sln). Do kompilacji wymagany jest SDK .NET 8 lub nowszy.
 
 ```powershell
 dotnet build RentalCompany/RentalCompany.sln
@@ -40,7 +40,7 @@ dotnet build RentalCompany/RentalCompany.sln
 
 Skrypt uruchamia PostgreSQL w Dockerze i App lokalnie pod **http://localhost:5008**. Aplikacja odczytuje gotową konfigurację z `appsettings.json` i używa tego samego profilu `http` co Visual Studio.
 
-Warianty lokalny i kontenerowy korzystają z tej samej bazy. Compose nadpisuje adres połączenia na `db:5432` dla kontenera App; aplikacja uruchamiana z Visual Studio lub terminala używa `localhost:54329`.
+[Warianty lokalny i kontenerowy](../compose.yaml) korzystają z tej samej bazy. Compose nadpisuje adres połączenia na `db:5432` dla kontenera App; aplikacja uruchamiana z Visual Studio lub terminala używa `localhost:54329`.
 
 ## Architektura
 
@@ -55,6 +55,15 @@ RentalCompany (App) → Core → Data → PostgreSQL
 
 Logika przypadków użycia znajduje się w Core. Operacja wymagająca zalogowania rozpoczyna się od `IUserAccess.RequireUserAsync()`, a administracyjna od `RequireAdminAsync()`. Identyfikator klienta pochodzi ze zwróconego `CurrentUser`, nie z formularza. Serwisy biznesowe odpowiadają za weryfikację uprawnień i własności obsługiwanych zasobów.
 
+## Pobieranie dużych list
+
+Komponenty Blazora wywołują [IBrowseService](../RentalCompany/Core/BrowseService.cs). Serwis sprawdza uprawnienia, zakres wyników i właściciela zamówień. [BrowseRepository](../RentalCompany/Data/Browse/BrowseRepository.cs) filtruje i sortuje dane przed `Skip` i `Take`. Wyszukanie modelu ponawia zapytanie do PostgreSQL przez EF Core. Nie wymaga osobnego endpointu HTTP.
+
+- [Katalog](../RentalCompany/RentalCompany/Components/Pages/Catalog.razor) pobiera stronę modeli i zbiorczo sprawdza dostępność dla jej identyfikatorów.
+- [Panel sprzętu](../RentalCompany/RentalCompany/Components/Pages/EquipmentAdmin.razor) wykorzystuje `Virtualize`. Przewijanie pobiera zakres wierszy z zapasem. Liczba pobranych modeli zależy od wysokości widoku.
+- [Zamówienia](../RentalCompany/RentalCompany/Components/Pages/OrderList.razor) pokazują po 12 wyników. Liczniki statusów obejmują cały zbiór dostępny dla danej roli.
+- [Raport](../RentalCompany/RentalCompany/Components/Pages/RentalReports.razor) pokazuje po 25 pozycji. Eksport CSV pobiera wszystkie pasujące wiersze dopiero na żądanie. Słownik kategorii i 12 miesięcy przychodów pozostają dostępne w całości.
+
 ## Logowanie i sesje
 
 - `/Account/Login`: formularz HTTP z CSRF, sprawdzenie hasła przez Identity i sesja cookie `HttpOnly`. Brak JWT i osobnego API.
@@ -65,7 +74,7 @@ Logika przypadków użycia znajduje się w Core. Operacja wymagająca zalogowani
 
 ## Migracje
 
-Polecenia wykonywane z katalogu repozytorium przy dostępnym narzędziu `dotnet ef`.
+Z katalogu głównego repozytorium wykonaj `dotnet tool restore`, aby przywrócić narzędzie EF z [manifestu](../.config/dotnet-tools.json).
 
 ### Dodawanie migracji
 
@@ -78,7 +87,7 @@ dotnet ef database update --project RentalCompany/Data
 
 Migracja `InitialIdentity` tworzy tabele Identity oraz sesji. Schemat bazy jest zarządzany przez migracje EF Core, stosowane automatycznie przed rozpoczęciem obsługi żądań, zarówno przy starcie z Visual Studio, jak i w Dockerze. Aktualizacja schematu zakłada uruchomienie jednej instancji aplikacji naraz.
 
-Pliki `schema.sql` i `seed.sql` wymagane do oddania projektu BD są przygotowywane osobno w ramach [KAN-24](https://studenci-team-spfznxmc.atlassian.net/browse/KAN-24).
+[Schemat i dane demonstracyjne](DATABASE.md) są częścią [KAN-24](https://studenci-team-spfznxmc.atlassian.net/browse/KAN-24).
 
 ### Usuwanie ostatniej migracji
 
@@ -125,3 +134,7 @@ dotnet test RentalCompany/RentalCompany.sln
 ```
 
 Testy sprawdzają zależności App/Core/Data oraz brak typów Data i EF Core w publicznych kontraktach Core. Nie wymagają uruchomionej bazy ani Dockera.
+
+[Testy pobierania danych](../RentalCompany/Tests/BrowseTests.cs) obejmują uprawnienia, zakres zamówień, przewijanie, walidację limitów i brak dostępnych egzemplarzy. Opcjonalnie z Pythonem 3 wykonaj `python scripts/check-categories.py`.
+
+Po [imporcie dużego zestawu](DATABASE.md) wyszukaj model spoza pierwszej strony, wyczyść filtr i przewiń listę sprzętu w panelu. Sprawdź ostatnią stronę zamówień i porównaj liczbę wierszy w eksporcie z liczbą wyników raportu za 2025 rok.

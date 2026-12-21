@@ -1,12 +1,13 @@
 # Model danych (ERD)
 
-Diagram odpowiada migracjom w `RentalCompany/Data/Persistence/Migrations` i plikowi `database/schema.sql`.
+Diagram odpowiada migracjom w [EF Core](../RentalCompany/Data/Persistence/Migrations) i plikowi [schema.sql](../database/schema.sql).
 Tabele ASP.NET Identity (role, tokeny, loginy) są pominięte poza `AspNetUsers`, z którą łączy się profil klienta.
 
 ```mermaid
 erDiagram
     EquipmentCategories ||--o{ EquipmentModels : "zawiera"
     EquipmentModels ||--o{ EquipmentUnits : "ma egzemplarze"
+    AspNetUsers ||--o{ UserSessions : "ma sesje"
     AspNetUsers ||--o| CustomerProfiles : "ma profil"
     CustomerProfiles ||--o{ RentalOrders : "składa"
     RentalOrders ||--|{ RentalOrderItems : "zawiera"
@@ -36,7 +37,14 @@ erDiagram
     }
     AspNetUsers {
         text Id PK
-        varchar Email UK
+        varchar Email
+        varchar NormalizedUserName UK
+    }
+    UserSessions {
+        varchar Id PK "max 32"
+        text UserId FK
+        timestamptz CreatedAt
+        timestamptz ExpiresAt "CHECK > CreatedAt"
     }
     CustomerProfiles {
         int Id PK
@@ -88,14 +96,15 @@ erDiagram
 |---|---|---|
 | kategoria → modele | 1:N | `EquipmentModels.CategoryId` (FK, RESTRICT) |
 | model → egzemplarze | 1:N | `EquipmentUnits.ModelId` (FK, RESTRICT) |
-| konto → profil klienta | 1:1 | `CustomerProfiles.UserId` (FK + UNIQUE) |
+| konto → sesje | 1:N | [UserSessions.UserId](../RentalCompany/Data/Authentication/UserSession.cs) (FK, CASCADE) |
+| konto → profil klienta | 1:0..1 | `CustomerProfiles.UserId` (FK + UNIQUE) |
 | klient → zamówienia | 1:N | `RentalOrders.CustomerId` (FK, RESTRICT) |
 | zamówienie ↔ egzemplarz | **N:M** | tabela łącząca `RentalOrderItems`, UNIQUE (`OrderId`, `UnitId`) |
-| pozycja → protokół zwrotu | 1:1 | `ReturnInspections.OrderItemId` (FK + UNIQUE) |
+| pozycja → protokół zwrotu | 1:0..1 | `ReturnInspections.OrderItemId` (FK + UNIQUE) |
 | egzemplarz → naprawy | 1:N | `MaintenanceRecords.UnitId` (FK, RESTRICT) |
 | zamówienie → płatności | 1:N | `Payments.OrderId` (FK, RESTRICT), w tym próby odrzucone |
 
-Usunięcie zamówienia usuwa jego pozycje i protokoły (CASCADE). Pozostałe klucze obce mają RESTRICT,
+Usunięcie zamówienia usuwa jego pozycje i protokoły (CASCADE). Usunięcie konta usuwa także jego sesje. Pozostałe klucze obce na diagramie mają RESTRICT,
 więc nie da się usunąć sprzętu, klienta ani zamówienia z płatnościami, jeśli ma historię. Używany sprzęt
 się archiwizuje (`IsArchived`).
 

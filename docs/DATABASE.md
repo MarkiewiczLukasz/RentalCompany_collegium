@@ -1,67 +1,29 @@
-# Baza danych
+# Dane demonstracyjne OBIEG
 
-PostgreSQL 16 działa w Dockerze (`compose.yaml`), connection string jest w `RentalCompany/RentalCompany/appsettings.json`.
-Diagram i opis relacji: [ERD.md](ERD.md).
+PostgreSQL 16 działa w usłudze `db` z [compose.yaml](../compose.yaml). [Instrukcja uruchomienia i importu](../README.md) zawiera polecenia dla obu zestawów. Powiązania tabel opisuje [diagram ERD](ERD.md).
 
-## Pliki
+## Kolejność uruchamiania
 
-| Plik | Zawartość |
-|---|---|
-| `database/schema.sql` | pełny schemat wygenerowany z migracji EF Core (`dotnet ef migrations script`) |
-| `database/seed.sql` | dane demonstracyjne |
-| `database/seed-bulk.sql` | opcjonalny duży zestaw do testów wydajności: dziesiątki tysięcy rekordów |
+1. Uruchom aplikację. [Inicjalizator](../RentalCompany/Data/Persistence/DatabaseInitializer.cs) stosuje [migracje](../RentalCompany/Data/Persistence/Migrations) i przygotowuje role oraz konta z [DemoAccounts](../RentalCompany/RentalCompany/appsettings.json). Nie ma publicznej rejestracji. [schema.sql](../database/schema.sql) to zapis schematu do wglądu. Nie wykonuj go drugi raz na bazie po migracjach.
+2. W oddzielnej bazie demonstracyjnej wgraj [seed.sql](../database/seed.sql). Skrypt czyści tabele domenowe przez `TRUNCATE` i odtwarza dane testowe. Zachowuje konta logowania demo. Nie służy do aktualizacji bazy zawierającej własne zamówienia.
+3. Opcjonalnie wgraj [seed-bulk.sql](../database/seed-bulk.sql). Skrypt korzysta z 20 rodzin sprzętu z zestawu podstawowego. Jeśli wykryje stare kategorie numerowane lub konflikt z własną kategorią, przerywa import. Użyj świeżej bazy testowej i powtórz kroki od początku.
 
-## Uruchomienie od zera
+## Kontrola wyników
 
-Schemat tworzy się w jeden z dwóch sposobów. Nie używaj obu naraz na tej samej bazie.
+| Tabela | Po seed.sql | Po dodaniu seed-bulk.sql |
+|---|---:|---:|
+| EquipmentCategories | 20 | 120 |
+| EquipmentModels | 20 | 2 020 |
+| EquipmentUnits | 40 | 20 040 |
+| RentalOrders | 30 | 60 030 |
 
-1. **Zalecane: przez aplikację.** Przy starcie `DatabaseInitializer` wykonuje migracje, tworzy role Admin i User
-   oraz konta demo (`admin@rental.local`, `user@rental.local`).
-2. **Ręcznie:** `schema.sql` na pustej bazie. Zawiera też wpisy w `__EFMigrationsHistory`, więc aplikacja
-   uruchomiona później nie będzie tworzyć tabel drugi raz.
+Wartości dotyczą świeżego importu przed użyciem aplikacji. Katalog pomija 40 zarchiwizowanych modeli z dużego zestawu. Wyświetla więc 1 980 modeli. W widoku administratora sprawdź także archiwum.
 
-Dane demo ładuje się **po pierwszym starcie aplikacji**, bo seed korzysta z ról i konta `user@rental.local`:
+Każda rodzina ma pięć dodatkowych kategorii zastosowań, np. „Wiertarki – kątowe”. Są to oddzielne wiersze w płaskim słowniku. Producent OBIEG Demo i nazwy serii to dane syntetyczne. [ModelCard](../RentalCompany/RentalCompany/Components/Pages/ModelCard.cs) przypisuje kategoriom miniaturę rodziny. [Skrypt kontrolny](../scripts/check-categories.py) sprawdza nazwy i pliki WebP.
 
-```powershell
-docker compose up -d db
-Get-Content database/seed.sql | docker compose exec -T db psql -U rental -d rental_company
-```
+Duże zamówienia testowe pochodzą z 2025 roku. W raporcie wybierz okres od 1 stycznia do 31 grudnia 2025. Ponowny import dużego zestawu odtwarza wygenerowane rekordy, w tym użytkowników oznaczonych wzorcem `masowyNNNNN@rental.local`. Nie edytuj tych danych, jeżeli planujesz ponowny import.
 
-Skrypt można uruchamiać wielokrotnie. Na początku czyści tabele domenowe i klientów `klientNN@rental.local`, więc przywraca
-bazę demonstracyjną do stanu początkowego. Konta logowania admina i użytkownika demo zostają.
-Na końcu wypisuje liczbę wierszy w każdej głównej tabeli.
-
-Klienci `klient01..klient20@rental.local` mają Id w formacie GUID, tak jak konta tworzone przez Identity, ale nie mają hasła. Służą jako dane w raportach i zamówieniach.
-Do logowania używa się kont demo z `appsettings.json` albo nowego konta z rejestracji.
-
-## Duży zestaw danych
-
-`seed-bulk.sql` uruchamia się **po** `seed.sql`. Generuje dane w samym PostgreSQL (`generate_series`),
-więc plik jest mały, a ładowanie trwa kilkadziesiąt sekund:
-
-```powershell
-Get-Content database/seed-bulk.sql | docker compose exec -T db psql -U rental -d rental_company
-```
-
-| Tabela | Wiersze po załadowaniu |
-|---|---|
-| EquipmentCategories | 120 |
-| EquipmentModels | ok. 2 000 |
-| EquipmentUnits | ok. 20 000 |
-| CustomerProfiles | ok. 10 000 |
-| RentalOrders, RentalOrderItems | ok. 60 000 |
-| Payments, ReturnInspections | ok. 51 000 |
-| MaintenanceRecords | ok. 2 600 |
-
-Masowe zamówienia są z 2025 roku (zwrócone albo anulowane), więc nie blokują sprzętu w bieżących terminach.
-Każdy egzemplarz ma swoje zamówienia w odstępach 21 dni, żeby terminy się nie nakładały. Skrypt można
-uruchamiać wielokrotnie, bo najpierw usuwa dane z poprzedniego uruchomienia (kategorie „Kategoria NNN” i klienci `masowyNNNNN@rental.local`) i cofa liczniki Id, więc numeracja zostaje ciągła.
-
-Listy zamówień i modeli są stronicowane w bazie (`Skip`/`Take`), więc przy takich ilościach aplikacja
-pobiera tylko jedną stronę. Zmierzone czasy na tym zestawie: strona zamówień ok. 55–180 ms, wyszukiwanie
-w katalogu ok. 15 ms, dostępność modelu ok. 40 ms, raporty GROUP BY ok. 75 ms, złożenie zamówienia ok. 260 ms.
-
-## Co pokazują dane demo
+## Co pokazuje zestaw podstawowy
 
 - zamówienia we wszystkich statusach: zwrócone, wypożyczone, oczekujące na płatność, anulowane
 - zamówienia z wieloma pozycjami (relacja N:M)
@@ -72,17 +34,17 @@ w katalogu ok. 15 ms, dostępność modelu ok. 40 ms, raporty GROUP BY ok. 75 ms
 
 ## Ograniczenia w bazie
 
-- **PK** w każdej tabeli, **FK** z RESTRICT (CASCADE tylko zamówienie → pozycje → protokoły)
+- **PK** w każdej tabeli domenowej, **FK** z RESTRICT (CASCADE tylko zamówienie → pozycje → protokoły)
 - **UNIQUE:** nazwa kategorii, profil na konto, egzemplarz raz w zamówieniu, jeden protokół na pozycję
 - **CHECK:** ceny i kwoty większe od 0 (opłata za szkodę ≥ 0), koniec wypożyczenia i naprawy nie przed początkiem
 - **NOT NULL** na wszystkich wymaganych kolumnach
 
-Naruszenie CHECK, UNIQUE lub FK jest rozpoznawane w `Data/Persistence/Repository.cs` (kody PostgreSQL
-23514, 23505, 23503) i zamieniane w Core (`DataErrors`) na komunikat dla użytkownika.
+Naruszenie CHECK, UNIQUE lub FK jest rozpoznawane w [Repository.cs](../RentalCompany/Data/Persistence/Repository.cs) (kody PostgreSQL
+23514, 23505, 23503) i zamieniane w Core ([DataErrors](../RentalCompany/Core/DataErrors.cs)) na komunikat dla użytkownika.
 
 ## Zapytania z raportów
 
-Oba raporty są w `Data/Reports/ReportRepository.cs`, zapisane w LINQ, które EF Core tłumaczy na SQL.
+Oba raporty są w [ReportRepository.cs](../RentalCompany/Data/Reports/ReportRepository.cs), zapisane w LINQ, które EF Core tłumaczy na SQL.
 Odpowiednik w SQL:
 
 ```sql
@@ -95,7 +57,7 @@ JOIN "EquipmentModels" m ON m."Id" = u."ModelId"
 JOIN "EquipmentCategories" c ON c."Id" = m."CategoryId"
 WHERE o."Status" IN (1, 2) AND o."StartDate" BETWEEN @from AND @to
 GROUP BY m."Name", c."Name"
-ORDER BY COUNT(*) DESC;
+ORDER BY COUNT(*) DESC, m."Name", c."Name";
 
 -- Miesięczne wpływy z udanych płatności (GROUP BY po miesiącu)
 SELECT date_part('month', p."CreatedAt"), COUNT(*), SUM(p."Amount")
