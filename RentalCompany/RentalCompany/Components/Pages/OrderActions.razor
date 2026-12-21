@@ -3,8 +3,8 @@
 @using Core.Catalog
 @using Core.Returns
 @inject IOrderService Orders
-@inject ICatalogService Catalog
 @inject IReturnService Returns
+@inject Core.IBrowseService Browse
 @implements IDisposable
 
 <fieldset class="actions" disabled="@saving">
@@ -58,8 +58,12 @@
             </div>
         }
         @if (Order.Items.Count == 1) { <p>Aby wymienić ostatnią sztukę, najpierw dodaj inny sprzęt.</p> }
+        <label>Wyszukaj model
+            <input type="search" maxlength="100" @bind="term" @bind:event="oninput" @bind:after="FindAsync" />
+        </label>
+        <Pager Label="Strony wyboru modelu" Current="page" Total="total" Size="Size" Disabled="finding" Changed="LoadModelsAsync" />
         <label>Dodaj jedną sztukę na ten sam termin
-            <select @bind="modelId" disabled="@(remove != null)">
+            <select @bind="modelId" disabled="@(finding || remove != null)">
                 <option value="">Wybierz model</option>
                 @foreach (var model in models)
                 {
@@ -67,7 +71,7 @@
                 }
             </select>
         </label>
-        <button class="button primary" disabled="@(remove != null || modelId == null)" @onclick="AddAsync">Dodaj do zamówienia</button>
+        <button class="button primary" disabled="@(finding || remove != null || modelId == null)" @onclick="AddAsync">Dodaj do zamówienia</button>
     }
     <button class="button secondary" @onclick="OnClose">Wróć do listy</button>
 </fieldset>
@@ -93,18 +97,39 @@
     private bool saving, review;
     private string? error;
 
+    private const int Size = 20;
+    private string term = "";
+    private int page = 1, total;
+    private bool finding;
+    private CancellationTokenSource? search;
     protected override async Task OnInitializedAsync()
     {
         if (IsReturn) checks = Order.Items.Select(i => new Inspection(i)).ToArray();
-        else
+        else await LoadModelsAsync(1);
+    }
+
+    private Task FindAsync() => LoadModelsAsync(1, true);
+    private Task LoadModelsAsync(int number) => LoadModelsAsync(number, false);
+    private async Task LoadModelsAsync(int number, bool delay)
+    {
+        search?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        search = request;
+        modelId = null;
+        finding = true;
+        error = null;
+        try
         {
-            try
-            {
-                models = await RentalPages.ReadAsync<EquipmentModelDto>((page, size, ct) =>
-                    Catalog.GetModelsAsync(page: page, pageSize: size, cancellationToken: ct), lifetime.Token);
-            }
-            catch (Exception) { error = "Nie udało się pobrać modeli. Zamknij edycję i odśwież listę."; }
+            if (delay) await Task.Delay(180, request.Token);
+            var result = await Browse.ModelsAsync(term, null, false, 0, (number-1)*Size, Size, request.Token);
+            request.Token.ThrowIfCancellationRequested();
+            page = number;
+            models = result.Rows;
+            total = result.Total;
         }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception) { models = []; total = 0; error = "Nie udało się pobrać modeli. Zmień wyszukiwanie."; }
+        finally { if (request == search) { finding = false; search = null; } }
     }
 
     private Task AddAsync() => !IsReturn && remove == null && modelId is int id

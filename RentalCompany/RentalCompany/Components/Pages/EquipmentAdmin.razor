@@ -8,7 +8,8 @@
 @using Core.Orders
 @using Core.Maintenance
 @inject IMaintenanceService Repairs
-@inject IOrderService Orders
+@using Microsoft.AspNetCore.Components.Web.Virtualization
+@inject Core.IBrowseService Browse
 @implements IDisposable
 
 <PageTitle>Sprzęt — OBIEG</PageTitle>
@@ -63,7 +64,7 @@ else
         @if (ready)
         {
             <details class="repairs">
-                <summary>Otwarte naprawy (@repairs.Count)</summary>
+                <summary>Otwarte naprawy (@repairTotal)</summary>
                 @if (repairs.Count == 0) { <p>Brak otwartych napraw.</p> }
                 @foreach (var entry in repairs)
                 {
@@ -87,22 +88,26 @@ else
                         }
                     </div>
                 }
+                <Pager Label="Strony napraw" Current="repairPage" Total="repairTotal" Size="Size" Disabled="busy" Changed="ShowRepairsAsync" />
             </details>
             <div class="split">
                 <section>
-                    <h2 class="count">Modele <span>@Matching.Count()</span></h2>
-                    <label>Znajdź model<input type="search" placeholder="Nazwa lub producent" @bind="query" @bind:event="oninput" /></label>
-                    <label class="toggle"><input type="checkbox" @bind="includeArchived" /> Pokaż też modele archiwalne</label>
-                    @if (!Matching.Any()) { <p>Brak modeli do wyświetlenia.</p> }
-                    @foreach (var model in Matching)
-                    {
-                        <button class="model" @key="model.Id" aria-pressed="@(selected?.Id == model.Id ? "true" : "false")"
+                    <h2 class="count">Modele <span>@modelTotal</span></h2>
+                    <label>Znajdź model<input type="search" placeholder="Nazwa lub producent" maxlength="100" @bind="query" @bind:event="oninput" @bind:after="SearchAsync" /></label>
+                    <label class="toggle"><input type="checkbox" @bind="includeArchived" @bind:after="ResetList" /> Pokaż też modele archiwalne</label>
+                    <div class="models" @key="revision" tabindex="0" role="region" aria-label="Lista modeli">
+                        <Virtualize TItem="EquipmentModelDto" ItemsProvider="ProvideModels" ItemSize="100" OverscanCount="4" Context="model">
+                            <EmptyContent><p>Brak modeli do wyświetlenia.</p></EmptyContent>
+                            <ItemContent>
+                        <button class="model" title="@($"{model.Manufacturer} {model.Name} · {model.CategoryName}")" @key="model.Id" aria-pressed="@(selected?.Id == model.Id ? "true" : "false")"
                                 @onclick="() => SelectAsync(model)">
                             <div class="thumb"><EquipmentArt Category="@model.CategoryName" Manufacturer="@model.Manufacturer" Model="@model.Name" /></div>
                             <strong>@model.Name</strong>
                             <small>@model.Manufacturer · @model.CategoryName @(model.IsArchived ? "· Archiwum" : "")</small>
                         </button>
-                    }
+                            </ItemContent>
+                        </Virtualize>
+                    </div>
                 </section>
                 <section>
                     @if (selected is not { } current)
@@ -169,7 +174,8 @@ else
                                 </div>
                             </div>
                         }
-                        <h3>Egzemplarze (@units.Count)</h3>
+                        <h3>Egzemplarze (@unitTotal)</h3>
+                        <Pager Label="Strony egzemplarzy" Current="unitPage" Total="unitTotal" Size="Size" Disabled="busy" Changed="ShowUnitsAsync" />
                         @if (units.Count == 0) { <p>Brak egzemplarzy tego modelu.</p> }
                         @foreach (var unit in units)
                         {
@@ -180,7 +186,7 @@ else
                                 {
                                     <div class="tools">
                                         <button class="button secondary" @onclick="() => Open(Form.EditUnit, unit.Id)">Edytuj datę</button>
-                                        @if (repairs.Any(r => r.UnitId == unit.Id))
+                                        @if (unit.InRepair)
                                         {
                                             <strong>W serwisie</strong>
                                         }
@@ -202,23 +208,84 @@ else
 }
 
 @code {
-    private Task<IReadOnlyList<EquipmentModelDto>> ReadModelsAsync(CancellationToken token) =>
-        RentalPages.ReadAsync<EquipmentModelDto>((page, size, ct) =>
-            Service.GetModelsAsync(includeArchived: true, page: page, pageSize: size, cancellationToken: ct), token);
+    private const int Size = 20;
+    private int revision, modelTotal, repairTotal, unitTotal, repairPage = 1, unitPage = 1;
+    private string appliedQuery = "";
+    private CancellationTokenSource? search;
+
+    // Virtualize prosi o zakres odpowiadający widocznym wierszom i małemu zapasowi.
+    private async ValueTask<ItemsProviderResult<EquipmentModelDto>> ProvideModels(ItemsProviderRequest request)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(request.CancellationToken, lifetime.Token);
+        var version = revision;
+        try
+        {
+            var result = await Browse.ModelsAsync(appliedQuery, null, includeArchived, 0,
+                request.StartIndex, Math.Clamp(request.Count, 1, 100), linked.Token);
+            if (version != revision || linked.IsCancellationRequested) return new([], 0);
+            if (modelTotal != result.Total)
+            {
+                modelTotal = result.Total;
+                await InvokeAsync(StateHasChanged);
+            }
+            return new(result.Rows, result.Total);
+        }
+        catch (OperationCanceledException) when (linked.IsCancellationRequested) { return new([], 0); }
+        catch (UnauthorizedAccessException) { expired = true; }
+        catch (Exception) { error = "Nie udało się pobrać modeli. Odśwież katalog."; }
+        await InvokeAsync(StateHasChanged);
+        return new([], 0);
+    }
+
+    private void ResetList()
+    {
+        search?.Cancel();
+        appliedQuery = query.Trim();
+        revision++;
+    }
+
+    private async Task SearchAsync()
+    {
+        search?.Cancel();
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        search = request;
+        try
+        {
+            await Task.Delay(180, request.Token);
+            appliedQuery = query.Trim();
+            revision++;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        finally { if (search == request) search = null; }
+    }
 
     private enum Form { None, Category, Model, Unit, ArchiveUnit, ArchiveModel, EditModel, EditUnit, DeleteModel, DeleteUnit, Repair, Finish }
     private IReadOnlyList<MaintenanceDto> repairs = [];
-    private IReadOnlyList<OrderDto> bookings = [];
+    private IReadOnlyList<Booking> bookings = [];
     private string work = "";
-    private IEnumerable<OrderDto> Conflicts(int id) => bookings.Where(o =>
-        o.Status is OrderStatus.Pending or OrderStatus.Active && o.EndDate >= DateOnly.FromDateTime(DateTime.Today)
-        && o.Items.Any(i => i.UnitId == id));
-    private static string Period(OrderDto order) => $"{order.StartDate:dd.MM.yyyy} – {order.EndDate:dd.MM.yyyy}";
+    private IEnumerable<Booking> Conflicts(int id) => bookings.Where(o => o.UnitId == id);
+    private static string Period(Booking order) => $"{order.StartDate:dd.MM.yyyy} – {order.EndDate:dd.MM.yyyy}";
+
+    private async Task LoadConflictsAsync(CancellationToken token)
+    {
+        var ids = repairs.Select(r => r.UnitId).Concat(units.Select(u => u.Id)).Distinct().ToArray();
+        bookings = await Browse.ConflictsAsync(ids, token);
+    }
+
+    private Task ShowRepairsAsync(int number) => ExecuteAsync(async token =>
+    {
+        repairPage = number;
+        await RefreshServiceAsync(token);
+    });
 
     private async Task RefreshServiceAsync(CancellationToken token)
     {
-        repairs = await Repairs.GetOpenAsync(token);
-        bookings = await RentalPages.ReadAsync<OrderDto>((page, size, ct) => Orders.GetAllOrdersAsync(page, size, ct), token);
+        var result = await Browse.RepairsAsync(repairPage, Size, token);
+        if (repairPage > 1 && result.Rows.Count == 0)
+            result = await Browse.RepairsAsync(repairPage = 1, Size, token);
+        repairs = result.Rows;
+        repairTotal = result.Total;
+        await LoadUnitsAsync(selected, token, unitPage);
     }
 
     private Task StartAsync() => ExecuteAsync(async token =>
@@ -239,8 +306,7 @@ else
     private static readonly CultureInfo Polish = CultureInfo.GetCultureInfo("pl-PL");
     private readonly CancellationTokenSource lifetime = new();
     private IReadOnlyList<CategoryDto> categories = [];
-    private IReadOnlyList<EquipmentModelDto> models = [];
-    private IReadOnlyList<EquipmentUnitDto> units = [];
+    private IReadOnlyList<UnitView> units = [];
     private EquipmentModelDto? selected;
     private Form form;
     private string? notice, error;
@@ -249,12 +315,12 @@ else
     private int? categoryId, unitId;
     private decimal? rate;
     private DateOnly? purchaseDate;
-    private IEnumerable<EquipmentModelDto> Matching => models.Where(m =>
-        (includeArchived || !m.IsArchived) &&
-        (m.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase) ||
-         m.Manufacturer.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)));
-
-    protected override Task OnInitializedAsync() => RefreshAsync();
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await RefreshAsync();
+        if (!lifetime.IsCancellationRequested) StateHasChanged();
+    }
 
     private void Close() => Open(Form.None);
     private void Open(Form next, int? id = null)
@@ -278,25 +344,33 @@ else
 
     private Task RefreshAsync() => ExecuteAsync(async token =>
     {
-        var list = await Service.GetCategoriesAsync(token);
-        var all = await ReadModelsAsync(token);
+        categories = await Service.GetCategoriesAsync(token);
+        selected = null;
+        ResetList();
         await RefreshServiceAsync(token);
-        categories = list;
-        models = all;
         ready = true;
-        await LoadUnitsAsync(all.FirstOrDefault(m => m.Id == selected?.Id), token);
     });
 
     private Task SelectAsync(EquipmentModelDto model) =>
         ExecuteAsync(token => LoadUnitsAsync(model, token));
 
-    private async Task LoadUnitsAsync(EquipmentModelDto? model, CancellationToken token)
+    private Task ShowUnitsAsync(int number) =>
+        ExecuteAsync(token => LoadUnitsAsync(selected, token, number));
+
+    private async Task LoadUnitsAsync(EquipmentModelDto? model, CancellationToken token, int number = 1)
     {
-        selected = null;
         units = [];
-        if (model == null) return;
-        units = await Service.GetUnitsAsync(model.Id, token);
         selected = model;
+        if (model != null)
+        {
+            var result = await Browse.UnitsAsync(model.Id, number, Size, token);
+            if (number > 1 && result.Rows.Count == 0)
+                result = await Browse.UnitsAsync(model.Id, number = 1, Size, token);
+            units = result.Rows;
+            unitPage = number;
+            unitTotal = result.Total;
+        }
+        await LoadConflictsAsync(token);
     }
 
     private Task AddCategoryAsync() => ExecuteAsync(async token =>
@@ -325,10 +399,12 @@ else
                 await Service.AddModelAsync(modelName, manufacturer, rate.Value, description, categoryId.Value, token);
                 notice = $"Dodano model: {modelName}. Wybierz go, aby dodać egzemplarz.";
             }
-            query = "";
-            models = await ReadModelsAsync(token);
-            await LoadUnitsAsync(models.FirstOrDefault(m => m.Id == id), token);
-            if (id.HasValue) await RefreshServiceAsync(token);
+            query = modelName.Trim().Length <= 100 ? modelName.Trim() : manufacturer.Trim();
+            ResetList();
+            var matches = await Browse.ModelsAsync(appliedQuery, categoryId, true, 0, 0, 20, token);
+            var saved = matches.Rows.FirstOrDefault(x => id.HasValue ? x.Id == id :
+                x.Name == modelName.Trim() && x.Manufacturer == manufacturer.Trim());
+            await LoadUnitsAsync(saved, token);
         }, form);
     }
 
@@ -350,7 +426,7 @@ else
                 await Service.AddUnitAsync(model.Id, purchaseDate.Value, token);
                 notice = $"Dodano egzemplarz: {model.Name}.";
             }
-            await LoadUnitsAsync(model, token);
+            await LoadUnitsAsync(model, token, id.HasValue ? unitPage : unitTotal / Size + 1);
         }, form);
     }
 
@@ -365,14 +441,14 @@ else
             {
                 await Service.DeleteUnitAsync(id.Value, token);
                 notice = $"Usunięto egzemplarz nr {id}.";
-                await LoadUnitsAsync(model, token);
+                await LoadUnitsAsync(model, token, unitPage);
             }
             else
             {
                 await Service.DeleteModelAsync(model.Id, token);
                 notice = $"Usunięto model {model.Name}.";
-                selected = null;
-                models = await ReadModelsAsync(token);
+                await LoadUnitsAsync(null, token);
+                ResetList();
             }
         }, form);
     }
@@ -388,14 +464,14 @@ else
             {
                 await Service.ArchiveUnitAsync(target.Value, token);
                 notice = $"Egzemplarz nr {target} jest w archiwum.";
-                await LoadUnitsAsync(model, token);
+                await LoadUnitsAsync(model, token, unitPage);
             }
             else
             {
                 await Service.ArchiveModelAsync(model.Id, token);
                 notice = $"Model {model.Name} jest w archiwum.";
-                selected = null;
-                models = await ReadModelsAsync(token);
+                await LoadUnitsAsync(null, token);
+                ResetList();
             }
         }, form);
     }

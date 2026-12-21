@@ -37,9 +37,12 @@ internal sealed class CatalogService(ICatalogRepository catalog, IUserAccess use
         var cleanSearch = Guard.OptionalText(search, 100, "Wyszukiwana fraza może mieć najwyżej 100 znaków.");
         var (skip, take) = Guard.Page(page, pageSize);
         var models = await catalog.GetModelsAsync(cleanSearch, categoryId, includeArchived, skip, take, cancellationToken);
-        return models.Select(model => new EquipmentModelDto(model.Id, model.Name, model.Manufacturer, model.DailyRate,
-            model.Description, model.IsArchived, model.CategoryId, model.Category.Name)).ToList();
+        return models.Select(ToDto).ToList();
     }
+
+    internal static EquipmentModelDto ToDto(Data.Entities.EquipmentModel model) =>
+        new(model.Id, model.Name, model.Manufacturer, model.DailyRate, model.Description,
+            model.IsArchived, model.CategoryId, model.Category.Name);
 
     public async Task AddModelAsync(string name, string manufacturer, decimal dailyRate, string? description, int categoryId,
         CancellationToken cancellationToken = default)

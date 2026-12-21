@@ -3,6 +3,7 @@
 @using System.Globalization
 @inject IOrderService Orders
 @inject Core.Payments.IPaymentService Payments
+@inject Core.IBrowseService Browse
 @implements IDisposable
 
 <PageTitle>@Title — OBIEG</PageTitle>
@@ -20,17 +21,17 @@ else
             <button type="button" class="@value" aria-pressed="@(filter == value ? "true" : "false")" disabled="@busy"
                     @onclick="() => Toggle(value)">
                 <span>@Label(value)</span>
-                <strong>@orders.Count(o => o.Status == value)</strong>
+                <strong>@counts.GetValueOrDefault(value)</strong>
             </button>
         }
     </div>
     <div class="toolbar">
         <label>Status
-            <select @bind="filter" @bind:after="Reset" disabled="@busy">
-                <option value="">Wszystkie (@orders.Count)</option>
+            <select @bind="filter" @bind:after="FilterAsync" disabled="@busy">
+                <option value="">Wszystkie (@total)</option>
                 @foreach (var value in Enum.GetValues<OrderStatus>())
                 {
-                    <option value="@value">@Label(value) (@orders.Count(o => o.Status == value))</option>
+                    <option value="@value">@Label(value) (@counts.GetValueOrDefault(value))</option>
                 }
             </select>
         </label>
@@ -41,18 +42,18 @@ else
         else if (notice != null) { <p class="message">@notice</p> }
     </div>
     @if (error != null) { <p class="message error" role="alert">@error</p> }
-    @if (!busy && error == null && !Visible.Any())
+    @if (initialized && !busy && error == null && orders.Count == 0)
     {
         <div class="panel">
-            <h2>@(orders.Count == 0 ? "Nie ma jeszcze zamówień" : "Brak zamówień z wybranym statusem")</h2>
+            <h2>@(total == 0 ? "Nie ma jeszcze zamówień" : "Brak zamówień z wybranym statusem")</h2>
             @if (filter.HasValue)
             {
-                <button class="button secondary" @onclick="() => filter = null">Pokaż wszystkie</button>
+                <button class="button secondary" @onclick="ShowAllAsync">Pokaż wszystkie</button>
             }
             else if (!ShowAll) { <p><a href="/katalog">Przejdź do katalogu sprzętu →</a></p> }
         </div>
     }
-    @foreach (var order in Visible)
+    @foreach (var order in orders)
     {
         <article @key="order.Id" class="@(order.Status == OrderStatus.Active ? "current" : null)">
             <header>
@@ -127,6 +128,7 @@ else
             }
         </article>
     }
+    <Pager Label="Strony zamówień" Current="page" Size="PageSize" Total="filteredCount" Disabled="busy" Changed="GoToAsync" />
 }
 
 @code {
@@ -136,9 +138,22 @@ else
     private IReadOnlyList<OrderDto> orders = [];
     private OrderStatus? filter;
     private int? confirm, paymentId, editing;
-    private bool busy, expired;
+    private bool busy, expired, initialized;
     private string? notice, error;
-    private IEnumerable<OrderDto> Visible => orders.Where(o => filter == null || o.Status == filter);
+    private const int PageSize = 12;
+    private int page = 1;
+    private Dictionary<OrderStatus, int> counts = [];
+    private int total => counts.Values.Sum();
+    private int filteredCount => filter.HasValue ? counts.GetValueOrDefault(filter.Value) : total;
+    private Task GoToAsync(int number)
+    {
+        if (busy) return Task.CompletedTask;
+        page = number;
+        return RefreshAsync();
+    }
+    private Task FilterAsync() => GoToAsync(1);
+    private Task ShowAllAsync() { filter = null; return FilterAsync(); }
+
     private static string Money(decimal amount) => amount.ToString("C2", CultureInfo.GetCultureInfo("pl-PL"));
     private static string ReturnReminder(DateOnly end) =>
         (end.DayNumber - DateOnly.FromDateTime(DateTime.Today).DayNumber) switch
@@ -158,11 +173,16 @@ else
         _ => "Nieznany status"
     };
 
-    protected override Task OnInitializedAsync() => RefreshAsync();
-    private void Toggle(OrderStatus value)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await RefreshAsync();
+        if (!lifetime.IsCancellationRequested) StateHasChanged();
+    }
+    private Task Toggle(OrderStatus value)
     {
         filter = filter == value ? null : value;
-        Reset();
+        return FilterAsync();
     }
     private void Edit(int id) { Reset(); editing = id; }
     private async Task AfterSaveAsync(string message)
@@ -210,9 +230,16 @@ else
                 }
                 catch (BusinessRuleException ex) { error = ex.Message; }
             }
-            orders = await RentalPages.ReadAsync<OrderDto>((page, size, ct) => ShowAll
-                ? Orders.GetAllOrdersAsync(page, size, ct)
-                : Orders.GetMyOrdersAsync(page, size, ct), token);
+            var batch = await Browse.OrdersAsync(ShowAll, filter, page, PageSize, token);
+            counts = batch.Counts;
+            if (page > 1 && batch.Rows.Count == 0)
+            {
+                page = Math.Max(1, (filteredCount + PageSize - 1) / PageSize);
+                batch = await Browse.OrdersAsync(ShowAll, filter, page, PageSize, token);
+                counts = batch.Counts;
+            }
+            orders = batch.Rows;
+            initialized = true;
         }
         catch (UnauthorizedAccessException) { expired = true; orders = []; }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }

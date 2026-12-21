@@ -29,15 +29,7 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
     public async Task<IReadOnlyList<EquipmentModel>> GetModelsAsync(string? search, int? categoryId, bool includeArchived, int skip,
         int take, CancellationToken cancellationToken = default)
     {
-        var pattern = search is null ? null : $"%{EscapeLike(search)}%";
-        return await UseDbAsync(db => db.EquipmentModels
-            .AsNoTracking()
-            .Include(model => model.Category)
-            .Where(model => includeArchived || !model.IsArchived)
-            .Where(model => categoryId == null || model.CategoryId == categoryId)
-            .Where(model => pattern == null
-                || EF.Functions.ILike(model.Name, pattern, "\\")
-                || EF.Functions.ILike(model.Manufacturer, pattern, "\\"))
+        return await UseDbAsync(db => FilterModels(db, search, categoryId, includeArchived)
             .OrderBy(model => model.Name)
             .ThenBy(model => model.Id)
             .Skip(skip)
@@ -128,6 +120,19 @@ internal sealed class CatalogRepository(IServiceScopeFactory scopeFactory) : Rep
                     || (item.Order.Status == RentalOrderStatus.Pending && item.Order.EndDate >= today))))
             .ExecuteUpdateAsync(setters => setters.SetProperty(unit => unit.IsArchived, true), cancellationToken));
         return updated > 0;
+    }
+
+    internal static IQueryable<EquipmentModel> FilterModels(RentalDbContext db, string? search, int? categoryId, bool includeArchived)
+    {
+        var pattern = search is null ? null : $"%{EscapeLike(search)}%";
+        return db.EquipmentModels
+            .AsNoTracking()
+            .Include(model => model.Category)
+            .Where(model => includeArchived || !model.IsArchived)
+            .Where(model => categoryId == null || model.CategoryId == categoryId)
+            .Where(model => pattern == null
+                || EF.Functions.ILike(model.Name, pattern, "\\")
+                || EF.Functions.ILike(model.Manufacturer, pattern, "\\"));
     }
 
     private static string EscapeLike(string value)

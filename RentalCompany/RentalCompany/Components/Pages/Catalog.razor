@@ -7,6 +7,7 @@
 @using Core.Orders
 @inject ICatalogService CatalogService
 @inject IOrderService Orders
+@inject Core.IBrowseService Browse
 @implements IDisposable
 
 <PageTitle>Katalog sprzętu — OBIEG</PageTitle>
@@ -57,7 +58,7 @@
                 <label>Data zwrotu
                     <input type="date" required @bind="end" @bind:after="ChangePeriod" />
                 </label>
-                <button class="button primary" disabled="@(searching || filtered.Count == 0)">
+                <button class="button primary" disabled="@(searching || total == 0)">
                     @(checking ? "Sprawdzam…" : "Sprawdź termin")
                 </button>
             </fieldset>
@@ -94,12 +95,12 @@
             </section>
         }
         <div class="summary">
-            <h2 aria-live="polite">Modele <span>@filtered.Count</span></h2>
+            <h2 aria-live="polite">Modele <span>@total</span></h2>
             @if (category.HasValue || query.Length > 0)
             {
                 <button class="reset" disabled="@checking" @onclick="ResetFilters">Wyczyść filtry</button>
             }
-            <button type="button" class="sort" disabled="@checking" @onclick="SortByRate">
+            <button type="button" class="sort" disabled="@(checking || searching)" @onclick="SortByRate">
                 @(sort switch { 1 => "Cena ↑", 2 => "Cena ↓", _ => "Sortuj według ceny ↕" })
             </button>
         </div>
@@ -107,7 +108,7 @@
             @if (searching) { <span>Wyszukiwanie…</span> }
             else if (checking) { <span>Trwa sprawdzanie dostępności…</span> }
             else if (availability.Count > 0) { <span>Sprawdzony termin: @start?.ToString("dd.MM.yyyy") – @end?.ToString("dd.MM.yyyy")</span> }
-            else if (filtered.Count == 0) { <span>Brak pasujących modeli. Zmień nazwę lub kategorię.</span> }
+            else if (total == 0) { <span>Brak pasujących modeli. Zmień nazwę lub kategorię.</span> }
         </div>
         @if (basket.Count > 0)
         {
@@ -160,9 +161,9 @@
         @if (PageCount > 1)
         {
             <nav aria-label="Strony katalogu">
-                <button class="button secondary" disabled="@(page == 1 || checking)" @onclick="() => ChangePageAsync(-1)">Wstecz</button>
+                <button class="button secondary" disabled="@(page == 1 || checking || searching)" @onclick="() => ChangePageAsync(-1)">Wstecz</button>
                 <span aria-live="polite">@(page) / @PageCount</span>
-                <button class="button secondary" disabled="@(page == PageCount || checking)" @onclick="() => ChangePageAsync(1)">Dalej</button>
+                <button class="button secondary" disabled="@(page == PageCount || checking || searching)" @onclick="() => ChangePageAsync(1)">Dalej</button>
             </nav>
         }
     }
@@ -174,27 +175,20 @@
     private readonly CancellationTokenSource lifetime = new();
     private IReadOnlyList<EquipmentModelDto> models = [];
     private IReadOnlyList<CategoryDto> categories = [];
-    private IReadOnlyList<EquipmentModelDto> filtered = [];
+    private int total;
     private Dictionary<int, int> availability = new();
     private string query = "";
     private int? category;
     private int page = 1;
     private int sort;
 
-    private async Task SortByRate()
-    {
-        if (checking) return;
-        var refresh = availability.Count > 0;
-        sort = (sort + 1) % 3;
-        Filter();
-        if (refresh) await CheckAsync();
-    }
+    private Task SortByRate() => LoadPageAsync(1, (sort + 1) % 3, false);
     private DateOnly? start, end;
     private bool loading = true, checking, expired, loadFailed;
     private string? error;
 
-    private int PageCount => (filtered.Count + PageSize - 1) / PageSize;
-    private IEnumerable<EquipmentModelDto> Visible => filtered.Skip((page - 1) * PageSize).Take(PageSize);
+    private int PageCount => (total + PageSize - 1) / PageSize;
+    private IReadOnlyList<EquipmentModelDto> Visible => models;
 
     // Po uruchomieniu interaktywnego widoku, aby nie pobierać katalogu dwukrotnie.
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -212,8 +206,7 @@
         {
             var token = lifetime.Token;
             categories = await CatalogService.GetCategoriesAsync(token);
-            models = await ReadModelsAsync(token);
-            Filter();
+            await ReadModelsAsync(1, sort, token);
         }
         catch (UnauthorizedAccessException) { expired = true; }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
@@ -279,16 +272,27 @@
         finally { checking = false; }
     }
 
-    private Task<IReadOnlyList<EquipmentModelDto>> ReadModelsAsync(CancellationToken token)
+    private async Task ReadModelsAsync(int number, int order, CancellationToken token)
     {
-        var term = query.Trim();
-        var group = category;
-        return RentalPages.ReadAsync<EquipmentModelDto>((number, size, ct) =>
-            CatalogService.GetModelsAsync(term, group, false, number, size, ct), token);
+        var result = await Browse.ModelsAsync(query, category, false, order, (number-1)*PageSize, PageSize, token);
+        token.ThrowIfCancellationRequested();
+        if (number > 1 && result.Rows.Count == 0)
+        {
+            await ReadModelsAsync(1, order, token);
+            return;
+        }
+        total = result.Total;
+        models = result.Rows;
+        page = number;
+        sort = order;
     }
 
-    private async Task SearchAsync()
+    private Task SearchAsync() => LoadPageAsync(1, sort, true);
+
+    private async Task LoadPageAsync(int number, int order, bool typing)
     {
+        if (checking || (!typing && searching)) return;
+        var refresh = !typing && availability.Count > 0;
         search?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         search = request;
@@ -296,32 +300,23 @@
         ClearAvailability();
         try
         {
-            await Task.Delay(180, request.Token);
-            var results = await ReadModelsAsync(request.Token);
-            request.Token.ThrowIfCancellationRequested();
-            models = results;
-            Filter();
+            if (typing) await Task.Delay(180, request.Token);
+            await ReadModelsAsync(number, order, request.Token);
         }
-        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (UnauthorizedAccessException) { expired = true; }
-        catch (Exception) { filtered = []; error = "Nie udało się pobrać wyników. Zmień filtr lub odśwież katalog."; }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
+        catch (UnauthorizedAccessException) { expired = true; return; }
+        catch (Exception)
+        {
+            models = [];
+            total = 0;
+            error = "Nie udało się pobrać wyników. Zmień filtr lub odśwież katalog.";
+            return;
+        }
         finally
         {
             if (search == request) { searching = false; search = null; }
         }
-    }
-
-    private void Filter()
-    {
-        var matches = models;
-        filtered = sort switch
-        {
-            1 => matches.OrderBy(m => m.DailyRate).ToList(),
-            2 => matches.OrderByDescending(m => m.DailyRate).ToList(),
-            _ => matches.ToList()
-        };
-        page = 1;
-        ClearAvailability();
+        if (refresh) await CheckAsync();
     }
 
     private async Task ResetFilters()
@@ -340,8 +335,7 @@
     private async Task ChangePageAsync(int step)
     {
         if (checking || page + step < 1 || page + step > PageCount) return;
-        page += step;
-        if (availability.Count > 0) await CheckAsync();
+        await LoadPageAsync(page + step, sort, false);
     }
 
     private async Task CheckAsync()
@@ -357,10 +351,7 @@
         try
         {
             var token = lifetime.Token;
-            var results = new Dictionary<int, int>();
-            foreach (var model in Visible)
-                results[model.Id] = await Orders.GetAvailabilityAsync(model.Id, from, to, token);
-            availability = results;
+            availability = await Browse.AvailabilityAsync(Visible.Select(m => m.Id).ToArray(), from, to, token);
         }
         catch (BusinessRuleException ex) { error = ex.Message; }
         catch (UnauthorizedAccessException) { expired = true; }

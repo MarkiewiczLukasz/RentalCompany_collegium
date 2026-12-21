@@ -11,16 +11,17 @@ internal sealed class ReportRepository(IServiceScopeFactory scopeFactory) : Repo
         CancellationToken cancellationToken = default)
         => UseDbAsync<IReadOnlyList<ModelRentalCount>>(async db =>
         {
-            var rows = await db.RentalOrderItems
-                .Where(item => (item.Order.Status == RentalOrderStatus.Active || item.Order.Status == RentalOrderStatus.Returned)
-                    && item.Order.StartDate >= from && item.Order.StartDate <= to)
-                .GroupBy(item => new { ModelName = item.Unit.Model.Name, CategoryName = item.Unit.Model.Category.Name })
-                .Select(group => new { group.Key.ModelName, group.Key.CategoryName, RentalCount = group.Count() })
-                .OrderByDescending(row => row.RentalCount)
-                .ThenBy(row => row.ModelName)
-                .ToListAsync(cancellationToken);
-            return rows.Select(row => new ModelRentalCount(row.ModelName, row.CategoryName, row.RentalCount)).ToList();
+            return await Rentals(db, from, to).ToListAsync(cancellationToken);
         });
+
+    internal static IQueryable<ModelRentalCount> Rentals(RentalDbContext db, DateOnly from, DateOnly to) =>
+        db.RentalOrderItems
+            .Where(item => (item.Order.Status == RentalOrderStatus.Active || item.Order.Status == RentalOrderStatus.Returned)
+                && item.Order.StartDate >= from && item.Order.StartDate <= to)
+            .GroupBy(item => new { ModelName = item.Unit.Model.Name, CategoryName = item.Unit.Model.Category.Name })
+            .Select(group => new { group.Key.ModelName, group.Key.CategoryName, RentalCount = group.Count() })
+            .OrderByDescending(row => row.RentalCount).ThenBy(row => row.ModelName).ThenBy(row => row.CategoryName)
+            .Select(row => new ModelRentalCount(row.ModelName, row.CategoryName, row.RentalCount));
 
     public Task<IReadOnlyList<MonthlyRevenue>> GetMonthlyRevenueAsync(int year, CancellationToken cancellationToken = default)
         => UseDbAsync<IReadOnlyList<MonthlyRevenue>>(async db =>

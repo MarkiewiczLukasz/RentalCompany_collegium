@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IAccountService, AccountService>();
         services.AddScoped<IUserAccess, UserAccess>();
         services.AddScoped<ICatalogService, CatalogService>();
+        services.AddScoped<IBrowseService, BrowseService>();
         services.AddScoped<IOrderService, OrderService>();
         services.AddSingleton<IPaymentGateway, FakePaymentGateway>();
         services.AddScoped<IPaymentService, PaymentService>();

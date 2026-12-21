@@ -139,7 +139,7 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repos
     private static Task LockOrderAsync(RentalDbContext db, int orderId, CancellationToken cancellationToken)
         => db.Database.ExecuteSqlAsync($"SELECT 1 FROM \"RentalOrders\" WHERE \"Id\" = {orderId} FOR UPDATE", cancellationToken);
 
-    private static IQueryable<RentalOrder> OrdersWithDetails(RentalDbContext db)
+    internal static IQueryable<RentalOrder> OrdersWithDetails(RentalDbContext db)
         => db.RentalOrders
             .AsNoTracking()
             .Include(order => order.Customer)
@@ -147,6 +147,9 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repos
             .Include(order => order.Items).ThenInclude(item => item.Inspection);
 
     private static IQueryable<EquipmentUnit> AvailableUnits(RentalDbContext db, int modelId, DateOnly startDate, DateOnly endDate)
+        => AvailableUnits(db, startDate, endDate).Where(unit => unit.ModelId == modelId);
+
+    internal static IQueryable<EquipmentUnit> AvailableUnits(RentalDbContext db, DateOnly startDate, DateOnly endDate)
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
 
@@ -164,8 +167,7 @@ internal sealed class OrderRepository(IServiceScopeFactory scopeFactory) : Repos
             .Where(record => record.StartDate <= endDate && (record.EndDate == null || record.EndDate >= startDate))
             .Select(record => record.UnitId);
 
-        return db.EquipmentUnits.Where(unit => unit.ModelId == modelId
-            && !unit.IsArchived
+        return db.EquipmentUnits.Where(unit => !unit.IsArchived
             && !unit.Model.IsArchived
             && !reservedUnitIds.Contains(unit.Id)
             && !rentedUnitIds.Contains(unit.Id)

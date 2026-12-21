@@ -1,0 +1,2 @@
+.pager { display:flex; flex-wrap:wrap; gap:.55rem; align-items:center; justify-content:center; padding:1rem 0; }
+.pager span { font-variant-numeric:tabular-nums; }

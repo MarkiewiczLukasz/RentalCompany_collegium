@@ -115,7 +115,7 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
         return order;
     }
 
-    private static OrderDto ToDto(RentalOrder order)
+    internal static OrderDto ToDto(RentalOrder order)
     {
         var items = order.Items.Select(item => new OrderItemDto(item.Id, item.UnitId, item.Unit.Model.Name, item.DailyRate)).ToList();
         var charges = OrderCharges.Calculate(order);
@@ -124,7 +124,7 @@ internal sealed class OrderService(IOrderRepository orders, IUserAccess userAcce
             customerName, items, charges, charges.Sum(charge => charge.Amount));
     }
 
-    private static OrderStatus ToStatus(RentalOrderStatus status) => status switch
+    internal static OrderStatus ToStatus(RentalOrderStatus status) => status switch
     {
         RentalOrderStatus.Pending => OrderStatus.Pending,
         RentalOrderStatus.Active => OrderStatus.Active,

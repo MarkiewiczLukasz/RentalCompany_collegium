@@ -5,6 +5,7 @@
 @using Core.Reports
 @using System.Globalization
 @inject IReportService Service
+@inject Core.IBrowseService Browse
 @implements IDisposable
 
 <PageTitle>Raporty — OBIEG</PageTitle>
@@ -36,8 +37,16 @@
     {
         <div class="heading">
             <h2>@(monthly ? $"Wpływy w roku {year}" : $"{from:dd.MM.yyyy} – {to:dd.MM.yyyy}")</h2>
-            <a href="@csvUrl" download="@filename">Pobierz CSV ↓</a>
+            @if (csvUrl == null)
+            {
+                <button class="button secondary" disabled="@busy" @onclick="PrepareCsvAsync">Przygotuj pełny CSV</button>
+            }
+            else { <a href="@csvUrl" download="@filename">Pobierz CSV ↓</a> }
         </div>
+        @if (!monthly)
+        {
+            <Pager Label="Strony raportu" Current="page" Size="Size" Total="total" Disabled="busy" Changed="ShowPageAsync" />
+        }
         <div class="scroll" tabindex="0" role="region" aria-label="Wyniki raportu">
             <table>
                 @if (monthly)
@@ -70,6 +79,8 @@
     private readonly CancellationTokenSource lifetime = new();
     private DateOnly? from = DateOnly.FromDateTime(DateTime.Today.AddDays(-29)), to = DateOnly.FromDateTime(DateTime.Today);
     private int? year = DateTime.UtcNow.Year;
+    private const int Size = 25;
+    private int page = 1, total;
     private bool monthly, busy, ready;
     private string? error, csvUrl, filename;
     private IReadOnlyList<RentalsByModelRow> rentals = [];
@@ -84,7 +95,8 @@
         revenue = [];
     }
 
-    private async Task ReadAsync()
+    private Task ReadAsync() => ShowPageAsync(1);
+    private async Task ShowPageAsync(int number)
     {
         if (busy) return;
         busy = true;
@@ -92,28 +104,45 @@
         var token = lifetime.Token;
         try
         {
-            string csv;
             if (monthly && year is int y)
             {
                 revenue = await Service.GetMonthlyRevenueAsync(y, token);
-                csv = await Service.ExportMonthlyRevenueCsvAsync(y, token);
                 filename = $"wplywy-{y}.csv";
             }
             else if (!monthly && from is DateOnly start && to is DateOnly end)
             {
-                rentals = await Service.GetRentalsByModelAsync(start, end, token);
-                csv = await Service.ExportRentalsByModelCsvAsync(start, end, token);
+                var result = await Browse.ReportAsync(start, end, number, Size, token);
+                rentals = result.Rows;
+                total = result.Total;
+                page = number;
                 filename = $"wynajem-{start:yyyy-MM-dd}-{end:yyyy-MM-dd}.csv";
             }
             else { error = "Uzupełnij okres raportu."; return; }
-            csvUrl = "data:text/csv;charset=utf-8;base64," +
-                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF" + csv));
             ready = true;
         }
         catch (BusinessRuleException ex) { error = ex.Message; }
         catch (UnauthorizedAccessException) { error = "Brak uprawnień. Zaloguj się ponownie."; }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception) { error = "Nie udało się przygotować raportu. Spróbuj ponownie."; }
+        finally { busy = false; }
+    }
+
+    private async Task PrepareCsvAsync()
+    {
+        if (busy || !ready) return;
+        busy = true;
+        error = null;
+        var token = lifetime.Token;
+        try
+        {
+            var csv = monthly
+                ? await Service.ExportMonthlyRevenueCsvAsync(year!.Value, token)
+                : await Service.ExportRentalsByModelCsvAsync(from!.Value, to!.Value, token);
+            csvUrl = "data:text/csv;charset=utf-8;base64," +
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("\uFEFF" + csv));
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        catch (Exception) { error = "Nie udało się przygotować pliku CSV."; }
         finally { busy = false; }
     }
 

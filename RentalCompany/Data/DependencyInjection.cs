@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddSingleton<IIdentityGateway, IdentityGateway>();
         services.AddSingleton<ICatalogRepository, CatalogRepository>();
+        services.AddSingleton<Browse.IBrowseRepository, Browse.BrowseRepository>();
         services.AddSingleton<IOrderRepository, OrderRepository>();
         services.AddSingleton<IPaymentRepository, PaymentRepository>();
         services.AddSingleton<IReturnRepository, ReturnRepository>();
